@@ -372,6 +372,42 @@ class TestScanHarness(unittest.TestCase):
             data = json.loads(proc.stdout)
             self.assertEqual(data["inventory_totals"]["agent_limits"], 1)
 
+    def test_guardrail_opt_out_and_security_context_bucketing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "AGENTS.md").write_text(
+                "# Guardrails\n"
+                "<!-- unhobble:guardrail -->\n"
+                "NEVER run destructive commands without approval.\n"
+                "NEVER leak PII or API credentials.\n"
+                "IMPORTANT: ALWAYS be thorough on every task.\n",
+                encoding="utf-8",
+            )
+            (root / "agent.py").write_text(
+                'SYSTEM_PROMPT = """\n'
+                + "You assist users accurately. " * 12
+                + "\n# unhobble:guardrail\n"
+                + "MUST NOT bypass sandbox boundaries.\n"
+                + "NEVER expose secrets or untrusted injection payloads.\n"
+                + "IMPORTANT: ALWAYS check your formatting.\n"
+                + '"""\n',
+                encoding="utf-8",
+            )
+
+            report = scan_harness.scan_repository(root, framework="auto", min_prompt_chars=200)
+            doc = report["agent_and_skill_docs"][0]
+            self.assertEqual(doc["protected_guardrails"], 1)
+            self.assertEqual(doc["guardrail_candidates"], 1)
+            self.assertEqual(doc["boosters"], 2)  # IMPORTANT + ALWAYS
+
+            prompt = report["prompt_constants"][0]
+            self.assertEqual(prompt["protected_guardrails"], 1)
+            self.assertEqual(prompt["guardrail_candidates"], 1)
+            self.assertEqual(prompt["boosters"], 2)  # IMPORTANT + ALWAYS
+
+            md = scan_harness.format_markdown(report)
+            self.assertIn("Guardrails (marked/sec)", md)
+
     def test_skill_frontmatter_and_all_markdown_links_valid(self) -> None:
         skill_md = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
         self.assertTrue(skill_md.startswith("---\n"))

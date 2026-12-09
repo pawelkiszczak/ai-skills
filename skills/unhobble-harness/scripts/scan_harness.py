@@ -69,6 +69,14 @@ BOOSTER_ALL_CAPS_RE = re.compile(
     r"\b(IMPORTANT|CRITICAL|MUST|NEVER|ALWAYS|STRICTLY|MANDATORY|DO NOT)\b"
 )
 BOOSTER_PHRASE_RE = re.compile(r"\b(be extra careful|extra careful)\b", re.I)
+GUARDRAIL_MARKER_RE = re.compile(r"unhobble:guardrail\b", re.I)
+SECURITY_CONTEXT_RE = re.compile(
+    r"\b(pii|secret|secrets|credential|credentials|password|passwords|api[_ -]?key|"
+    r"untrusted|injection|sandbox|permission|permissions|redact|redaction|auth|"
+    r"destructive|irreversible|security|privacy|encrypt|exfiltrat\w*|leak|ssn|gdpr|"
+    r"xss|csrf)\b",
+    re.I,
+)
 
 YAML_PROMPT_KEY_RE = re.compile(r"^\s*(instructions|instruction|system_prompt)\s*:", re.M)
 
@@ -243,12 +251,44 @@ FRAMEWORK_PROFILES: dict[str, dict[str, Any]] = {
 }
 
 
+def _classify_boosters(text: str) -> dict[str, Any]:
+    """Split ALL-CAPS/phrase hits into effort boosters, security guardrail candidates, and marked guardrails."""
+    lines = text.splitlines()
+    effort_hits: list[str] = []
+    guardrail_candidates: list[dict[str, Any]] = []
+    protected_guardrails = 0
+
+    for idx, line in enumerate(lines, 1):
+        hits = BOOSTER_ALL_CAPS_RE.findall(line)
+        phrase_hits = [m.upper() for m in BOOSTER_PHRASE_RE.findall(line)]
+        line_hits = hits + phrase_hits
+        if not line_hits:
+            continue
+        prev_line = lines[idx - 2] if idx >= 2 else ""
+        if GUARDRAIL_MARKER_RE.search(line) or GUARDRAIL_MARKER_RE.search(prev_line):
+            protected_guardrails += len(line_hits)
+        elif SECURITY_CONTEXT_RE.search(line) and not phrase_hits:
+            guardrail_candidates.append({
+                "line_offset": idx,
+                "hits": line_hits,
+                "snippet": line.strip()[:120],
+            })
+        else:
+            effort_hits.extend(line_hits)
+
+    counts = {k: effort_hits.count(k) for k in sorted(set(effort_hits))}
+    return {
+        "boosters": len(effort_hits),
+        "booster_breakdown": counts,
+        "guardrail_candidates": len(guardrail_candidates),
+        "guardrail_candidate_samples": guardrail_candidates[:5],
+        "protected_guardrails": protected_guardrails,
+    }
+
+
 def _count_boosters(text: str) -> tuple[int, dict[str, int]]:
-    hits = BOOSTER_ALL_CAPS_RE.findall(text)
-    phrase_hits = [m.upper() for m in BOOSTER_PHRASE_RE.findall(text)]
-    all_hits = hits + phrase_hits
-    counts = {k: all_hits.count(k) for k in sorted(set(all_hits))}
-    return len(all_hits), counts
+    classified = _classify_boosters(text)
+    return classified["boosters"], classified["booster_breakdown"]
 
 
 def _is_test_path(rel_path: Path) -> bool:
@@ -320,7 +360,7 @@ def _looks_like_non_prompt_blob(val: str, symbol: str) -> bool:
 def _make_prompt_entry(
     rel: str, lineno: int, symbol: str, kind: str, val: str
 ) -> dict[str, Any]:
-    total, counts = _count_boosters(val)
+    classified = _classify_boosters(val)
     return {
         "path": rel,
         "line": lineno,
@@ -328,8 +368,11 @@ def _make_prompt_entry(
         "kind": kind,
         "chars": len(val),
         "lines": len(val.splitlines()),
-        "boosters": total,
-        "booster_breakdown": counts,
+        "boosters": classified["boosters"],
+        "booster_breakdown": classified["booster_breakdown"],
+        "guardrail_candidates": classified["guardrail_candidates"],
+        "guardrail_candidate_samples": classified["guardrail_candidate_samples"],
+        "protected_guardrails": classified["protected_guardrails"],
     }
 
 
@@ -859,13 +902,16 @@ def scan_repository(
 
             if _is_agent_doc(fpath, rel_path):
                 txt = fpath.read_text(encoding="utf-8", errors="ignore")
-                total_boosters, counts = _count_boosters(txt)
+                classified = _classify_boosters(txt)
                 agent_docs.append({
                     "path": rel,
                     "chars": len(txt),
                     "lines": len(txt.splitlines()),
-                    "boosters": total_boosters,
-                    "booster_breakdown": counts,
+                    "boosters": classified["boosters"],
+                    "booster_breakdown": classified["booster_breakdown"],
+                    "guardrail_candidates": classified["guardrail_candidates"],
+                    "guardrail_candidate_samples": classified["guardrail_candidate_samples"],
+                    "protected_guardrails": classified["protected_guardrails"],
                 })
 
             lang = CODE_EXTENSIONS.get(suffix)
@@ -1101,22 +1147,28 @@ def format_markdown(report: dict[str, Any]) -> str:
     if not report["prompt_constants"]:
         out.append("_None found above threshold._")
     else:
-        out.append("| Location | Symbol | Kind | Chars | Lines | Boosters |")
-        out.append("| :--- | :--- | :--- | ---: | ---: | ---: |")
+        out.append("| Location | Symbol | Kind | Chars | Lines | Boosters | Guardrails (marked/sec) |")
+        out.append("| :--- | :--- | :--- | ---: | ---: | ---: | ---: |")
         for p in report["prompt_constants"][:15]:
+            marked = p.get("protected_guardrails", 0)
+            sec = p.get("guardrail_candidates", 0)
             out.append(
                 f"| `{p['path']}:{p['line']}` | `{p['symbol']}` | `{p['kind']}` "
-                f"| {p['chars']:,} | {p['lines']} | {p['boosters']} |"
+                f"| {p['chars']:,} | {p['lines']} | {p['boosters']} | {marked}/{sec} |"
             )
 
     out.extend(["", "## Agent / Skill / Prompt Docs", ""])
     if not report["agent_and_skill_docs"]:
         out.append("_None found._")
     else:
-        out.append("| Path | Chars | Lines | Boosters |")
-        out.append("| :--- | ---: | ---: | ---: |")
+        out.append("| Path | Chars | Lines | Boosters | Guardrails (marked/sec) |")
+        out.append("| :--- | ---: | ---: | ---: | ---: |")
         for d in report["agent_and_skill_docs"][:15]:
-            out.append(f"| `{d['path']}` | {d['chars']:,} | {d['lines']} | {d['boosters']} |")
+            marked = d.get("protected_guardrails", 0)
+            sec = d.get("guardrail_candidates", 0)
+            out.append(
+                f"| `{d['path']}` | {d['chars']:,} | {d['lines']} | {d['boosters']} | {marked}/{sec} |"
+            )
 
     if report["unnamed_agents"]:
         out.extend(["", "## Unnamed `Agent(...)` Calls", ""])
