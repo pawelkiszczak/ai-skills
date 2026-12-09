@@ -314,6 +314,51 @@ class TestScanHarness(unittest.TestCase):
             overlay = SKILL_DIR / prof["overlay"]
             self.assertTrue(overlay.is_file(), f"Missing overlay for {fw}: {overlay}")
 
+    def test_hybrid_default_vs_rubric_scoring_modes_and_ci_gate(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Build a clearly hobbled harness (large prompt, heavy boosters, verify rituals, no tests)
+            (root / "agent.py").write_text(
+                'SYSTEM_PROMPT = """'
+                + ("Follow step 1 then step 2 carefully. " * 1100)
+                + ("IMPORTANT MUST NEVER ALWAYS CRITICAL " * 12)
+                + 'double-check your work and self-check every step."""\n'
+                + "max_tokens = 2048\n",
+                encoding="utf-8",
+            )
+
+            hybrid = scan_harness.scan_repository(root, framework="auto")
+            self.assertEqual(hybrid["scoring_mode"], "hybrid")
+            self.assertIsNotNone(hybrid["baseline"])
+            b = hybrid["baseline"]
+            self.assertEqual(b["max_ai_adjustment"], 2.0)
+            self.assertLessEqual(b["scores"]["process"], 4.0)
+            self.assertLessEqual(b["scores"]["effort"], 5.0)
+            self.assertLess(b["average"], 7.0)
+            md_hybrid = scan_harness.format_markdown(hybrid)
+            self.assertIn("## Deterministic Baseline Scores (`hybrid` mode)", md_hybrid)
+
+            rubric = scan_harness.scan_repository(root, framework="auto", scoring_mode="rubric")
+            self.assertEqual(rubric["scoring_mode"], "rubric")
+            self.assertIsNone(rubric["baseline"])
+            md_rubric = scan_harness.format_markdown(rubric)
+            self.assertNotIn("## Deterministic Baseline Scores", md_rubric)
+
+            # CLI CI gate: fails with exit code 2 when below threshold, 0 when above
+            fail_proc = subprocess.run(
+                [sys.executable, str(SCANNER_PATH), str(root), "--fail-below", "8.0"],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(fail_proc.returncode, 2)
+
+            pass_proc = subprocess.run(
+                [sys.executable, str(SCANNER_PATH), str(root), "--fail-below", "1.0"],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(pass_proc.returncode, 0)
+
     def test_cli_json_output(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

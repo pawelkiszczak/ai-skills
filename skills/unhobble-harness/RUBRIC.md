@@ -2,6 +2,13 @@
 
 Use this rubric when scoring an agent harness across the 7 dimensions so audits remain comparable across repositories and over time.
 
+## Scoring modes
+
+| Mode | Flag | How scores are settled | Best for |
+| :--- | :--- | :--- | :--- |
+| **`hybrid` (default)** | `--scoring-mode hybrid` | `scan_harness.py` computes a repeatable deterministic `0–10` baseline from objective metrics (prompt size, booster counts, tool counts, positive/anti-pattern signals, test/eval presence). The auditor may apply a **bounded `±2.0` AI adjustment** per dimension only with verified `path:line` justification. | Repeatable PR/CI score tracking, low run-to-run drift, fleet comparisons. |
+| **`rubric`** | `--scoring-mode rubric` | The auditing LLM scores all 7 dimensions holistically using the gap-free bands, calibrated archetypes, and framework overlay deltas below, grounded in scanner evidence. | Deep bespoke architectures where static heuristics capture little of the control flow. |
+
 ## Score anchors (0–10)
 
 | Range | Label | Meaning |

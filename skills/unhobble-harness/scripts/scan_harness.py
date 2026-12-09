@@ -557,10 +557,272 @@ def _scan_lines(
         _merge_hits(target, key, rel, hits, max_samples)
 
 
+def _clamp_score(val: float) -> float:
+    return round(max(0.0, min(10.0, val)), 2)
+
+
+def _score_label(avg: float, min_score: float) -> str:
+    if min_score < 4.0 and avg >= 5.5:
+        return "Hobbled (Bottleneck Cap)"
+    if avg >= 9.0:
+        return "Optimal"
+    if avg >= 7.5:
+        return "Strong"
+    if avg >= 5.5:
+        return "Mixed"
+    if avg >= 3.0:
+        return "Hobbled"
+    return "Severely Hobbled"
+
+
+def compute_baseline_scores(
+    *,
+    prompts: list[dict[str, Any]],
+    agent_docs: list[dict[str, Any]],
+    unnamed_agents: list[dict[str, Any]],
+    inventory_totals: dict[str, int],
+    anti_totals: dict[str, int],
+    pos_totals: dict[str, int],
+    test_files_scanned: int,
+    max_ai_adjustment: float = 2.0,
+) -> dict[str, Any]:
+    """Compute repeatable 0–10 deterministic baseline scores + itemized reasons."""
+
+    def _sum_keys(d: dict[str, int], keys: tuple[str, ...]) -> int:
+        return sum(d.get(k, 0) for k in keys)
+
+    scores: dict[str, float] = {}
+    reasons: dict[str, list[str]] = {}
+
+    # 1. Verification & Review
+    v_score = 8.5
+    v_notes = ["base 8.5"]
+    rituals = anti_totals.get("verification_rituals", 0)
+    if rituals > 0:
+        ded = min(3.5, 1.0 + 0.5 * rituals)
+        v_score -= ded
+        v_notes.append(f"verification_rituals={rituals} (-{ded:.1f})")
+    det_checks = _sum_keys(
+        pos_totals,
+        ("deterministic_guardrails", "structured_output", "adk_callbacks", "sdk_lifecycle_hooks"),
+    )
+    if det_checks > 0:
+        v_score += 0.5
+        v_notes.append(f"deterministic_checks={det_checks} (+0.5)")
+    scores["verification"] = _clamp_score(min(9.5, v_score))
+    reasons["verification"] = v_notes
+
+    # 2. Effort & Reasoning
+    e_score = 8.0
+    e_notes = ["base 8.0"]
+    native_effort = _sum_keys(
+        pos_totals,
+        (
+            "native_effort_config",
+            "native_reasoning_effort",
+            "adaptive_thinking_or_effort",
+            "provider_effort_options",
+            "builtin_planner",
+        ),
+    )
+    if native_effort > 0:
+        e_score += 1.0
+        e_notes.append(f"native_effort={native_effort} (+1.0)")
+    total_boosters = sum(p["boosters"] for p in prompts) + sum(d["boosters"] for d in agent_docs)
+    if total_boosters >= 50:
+        e_score -= 4.0
+        e_notes.append(f"boosters={total_boosters} (-4.0)")
+    elif total_boosters >= 25:
+        e_score -= 3.0
+        e_notes.append(f"boosters={total_boosters} (-3.0)")
+    elif total_boosters >= 10:
+        e_score -= 2.0
+        e_notes.append(f"boosters={total_boosters} (-2.0)")
+    elif total_boosters >= 4:
+        e_score -= 1.0
+        e_notes.append(f"boosters={total_boosters} (-1.0)")
+    elif total_boosters >= 1:
+        e_score -= 0.5
+        e_notes.append(f"boosters={total_boosters} (-0.5)")
+    scaffolds = anti_totals.get("reasoning_scaffolds", 0)
+    if scaffolds > 0:
+        ded = min(2.5, 1.0 + 0.5 * scaffolds)
+        e_score -= ded
+        e_notes.append(f"reasoning_scaffolds={scaffolds} (-{ded:.1f})")
+    legacy_think = _sum_keys(anti_totals, ("legacy_think_tool", "text_react_planner"))
+    if legacy_think > 0:
+        e_score -= 1.5
+        e_notes.append(f"legacy_think_or_planner={legacy_think} (-1.5)")
+    scores["effort"] = _clamp_score(e_score)
+    reasons["effort"] = e_notes
+
+    # 3. Process Guidance
+    p_score = 9.0
+    p_notes = ["base 9.0"]
+    largest_chars = max(
+        [p["chars"] for p in prompts] + [d["chars"] for d in agent_docs] + [0]
+    )
+    if largest_chars >= 80_000:
+        p_score -= 6.5
+        p_notes.append(f"largest_prompt={largest_chars:,} chars (-6.5)")
+    elif largest_chars >= 35_000:
+        p_score -= 5.0
+        p_notes.append(f"largest_prompt={largest_chars:,} chars (-5.0)")
+    elif largest_chars >= 15_000:
+        p_score -= 2.5
+        p_notes.append(f"largest_prompt={largest_chars:,} chars (-2.5)")
+    elif largest_chars >= 5_000:
+        p_score -= 1.0
+        p_notes.append(f"largest_prompt={largest_chars:,} chars (-1.0)")
+    if anti_totals.get("deprecated_history_processors", 0) > 0:
+        p_score -= 1.0
+        p_notes.append("deprecated_history_processors (-1.0)")
+    if anti_totals.get("legacy_chains", 0) > 0:
+        p_score -= 1.5
+        p_notes.append("legacy_chains (-1.5)")
+    if inventory_totals.get("graph_nodes", 0) >= 6:
+        p_score -= 1.5
+        p_notes.append(f"graph_nodes={inventory_totals['graph_nodes']} (-1.5)")
+    if inventory_totals.get("workflow_agents", 0) >= 2:
+        p_score -= 1.5
+        p_notes.append(f"workflow_agents={inventory_totals['workflow_agents']} (-1.5)")
+    prog = _sum_keys(pos_totals, ("deferred_capabilities", "deferred_tool_loading", "prepare_step_hooks"))
+    if prog > 0:
+        p_score += 0.5
+        p_notes.append(f"progressive_disclosure={prog} (+0.5)")
+    scores["process"] = _clamp_score(p_score)
+    reasons["process"] = p_notes
+
+    # 4. Tool Design
+    t_score = 9.0
+    t_notes = ["base 9.0"]
+    tool_count = inventory_totals.get("tool_definitions", 0)
+    if tool_count >= 40:
+        t_score -= 5.5
+        t_notes.append(f"tool_definitions={tool_count} (-5.5)")
+    elif tool_count >= 20:
+        t_score -= 3.5
+        t_notes.append(f"tool_definitions={tool_count} (-3.5)")
+    elif tool_count >= 13:
+        t_score -= 2.0
+        t_notes.append(f"tool_definitions={tool_count} (-2.0)")
+    elif tool_count >= 7:
+        t_score -= 1.0
+        t_notes.append(f"tool_definitions={tool_count} (-1.0)")
+    tool_mitigation = _sum_keys(
+        pos_totals,
+        ("code_mode", "tool_search", "deferred_capabilities", "deferred_tool_loading", "dynamic_active_tools"),
+    )
+    if tool_mitigation > 0:
+        t_score += 1.5
+        t_notes.append(f"tool_mitigation={tool_mitigation} (+1.5)")
+    scores["tools"] = _clamp_score(min(9.5, t_score))
+    reasons["tools"] = t_notes
+
+    # 5. Multi-Agent Calibration
+    m_score = 9.0
+    m_notes = ["base 9.0"]
+    if anti_totals.get("supervisor_graphs", 0) > 0:
+        m_score -= 3.0
+        m_notes.append("supervisor_graphs (-3.0)")
+    handoffs = inventory_totals.get("agent_handoffs", 0)
+    subagents = inventory_totals.get("subagent_orchestration", 0)
+    if handoffs >= 2 or subagents >= 4:
+        m_score -= 2.5
+        m_notes.append(f"handoffs={handoffs}, subagents={subagents} (-2.5)")
+    elif handoffs == 1 or subagents >= 2:
+        m_score -= 1.0
+        m_notes.append(f"handoffs={handoffs}, subagents={subagents} (-1.0)")
+    if inventory_totals.get("workflow_agents", 0) >= 2:
+        m_score -= 1.5
+        m_notes.append(f"workflow_agents={inventory_totals['workflow_agents']} (-1.5)")
+    opt_del = _sum_keys(pos_totals, ("agent_as_tool", "agent_tool_delegation", "dynamic_workflow"))
+    if opt_del > 0:
+        m_score += 0.5
+        m_notes.append(f"optional_delegation={opt_del} (+0.5)")
+    scores["multi_agent"] = _clamp_score(min(9.5, m_score))
+    reasons["multi_agent"] = m_notes
+
+    # 6. Resource & Time Signals
+    b_score = 7.0
+    b_notes = ["base 7.0"]
+    proactive_cats = sum(
+        1
+        for k in (
+            "remaining_steps_budget",
+            "prepare_step_hooks",
+            "lifecycle_hooks",
+            "run_lifecycle_hooks",
+            "sdk_lifecycle_hooks",
+            "adk_callbacks",
+            "context_hygiene",
+        )
+        if pos_totals.get(k, 0) > 0
+    )
+    if proactive_cats >= 2:
+        b_score += 2.0
+        b_notes.append(f"proactive_budget_or_hygiene_signals={proactive_cats} (+2.0)")
+    elif proactive_cats == 1:
+        b_score += 1.0
+        b_notes.append("proactive_budget_or_hygiene_signals=1 (+1.0)")
+    elif inventory_totals.get("agent_limits", 0) > 0 or inventory_totals.get("step_caps", 0) > 0:
+        b_score -= 1.5
+        b_notes.append("limits_without_proactive_hooks (-1.5)")
+    if anti_totals.get("inplace_history_mutation", 0) > 0:
+        b_score -= 1.5
+        b_notes.append("inplace_history_mutation (-1.5)")
+    if anti_totals.get("legacy_max_steps", 0) > 0:
+        b_score -= 1.0
+        b_notes.append("legacy_max_steps (-1.0)")
+    scores["budgets"] = _clamp_score(b_score)
+    reasons["budgets"] = b_notes
+
+    # 7. Feedback & Eval Loop
+    f_score = 4.5
+    f_notes = ["base 4.5"]
+    if test_files_scanned > 0:
+        f_score += 1.5
+        f_notes.append(f"test_files={test_files_scanned} (+1.5)")
+    det_tests = _sum_keys(pos_totals, ("test_model_usage", "mock_model_tests", "langsmith_or_fake_model_tests"))
+    if det_tests > 0:
+        f_score += 1.0
+        f_notes.append(f"deterministic_model_tests={det_tests} (+1.0)")
+    if pos_totals.get("eval_suite_signals", 0) > 0:
+        f_score += 1.5
+        f_notes.append(f"eval_suite_signals={pos_totals['eval_suite_signals']} (+1.5)")
+    if pos_totals.get("env_report_tool", 0) > 0:
+        f_score += 1.5
+        f_notes.append("env_report_tool (+1.5)")
+    if pos_totals.get("logfire_observability", 0) > 0:
+        f_score += 0.5
+        f_notes.append("logfire_observability (+0.5)")
+    unassigned_agents = sum(1 for a in unnamed_agents if not a.get("assigned_to_var"))
+    if unassigned_agents > 0:
+        f_score -= 0.5
+        f_notes.append(f"unassigned_unnamed_agents={unassigned_agents} (-0.5)")
+    scores["feedback"] = _clamp_score(f_score)
+    reasons["feedback"] = f_notes
+
+    avg = round(sum(scores.values()) / len(scores), 2)
+    min_dim = min(scores, key=lambda k: scores[k])
+    min_val = scores[min_dim]
+    return {
+        "scores": scores,
+        "average": avg,
+        "min_dimension": min_dim,
+        "min_score": min_val,
+        "status": _score_label(avg, min_val),
+        "max_ai_adjustment": max_ai_adjustment,
+        "reasons": reasons,
+    }
+
+
 def scan_repository(
     root: Path,
     *,
     framework: str = "auto",
+    scoring_mode: str = "hybrid",
+    max_ai_adjustment: float = 2.0,
     min_prompt_chars: int = 300,
     max_samples: int = 5,
 ) -> dict[str, Any]:
@@ -705,10 +967,29 @@ def scan_repository(
         return {k: sum(item["count"] for item in v) for k, v in bucket.items()}
 
     recommended_overlays = [FRAMEWORK_PROFILES[fw]["overlay"] for fw in active_frameworks]
+    inv_totals = _totals(inventory)
+    anti_totals = _totals(anti_patterns)
+    pos_totals = _totals(positive_primitives)
+
+    baseline = (
+        compute_baseline_scores(
+            prompts=prompts,
+            agent_docs=agent_docs,
+            unnamed_agents=unnamed_agents,
+            inventory_totals=inv_totals,
+            anti_totals=anti_totals,
+            pos_totals=pos_totals,
+            test_files_scanned=test_files_scanned,
+            max_ai_adjustment=max_ai_adjustment,
+        )
+        if scoring_mode == "hybrid"
+        else None
+    )
 
     return {
         "repository": root.name,
         "framework": effective_framework,
+        "scoring_mode": scoring_mode,
         "detected_frameworks": detected_frameworks,
         "active_frameworks": active_frameworks,
         "recommended_overlays": recommended_overlays,
@@ -719,9 +1000,10 @@ def scan_repository(
         "prompt_constants": prompts[:25],
         "agent_and_skill_docs": agent_docs[:25],
         "unnamed_agents": unnamed_agents[:25],
-        "inventory_totals": _totals(inventory),
-        "anti_pattern_totals": _totals(anti_patterns),
-        "positive_primitive_totals": _totals(positive_primitives),
+        "inventory_totals": inv_totals,
+        "anti_pattern_totals": anti_totals,
+        "positive_primitive_totals": pos_totals,
+        "baseline": baseline,
         "inventory": inventory,
         "anti_patterns": anti_patterns,
         "positive_primitives": positive_primitives,
@@ -759,6 +1041,12 @@ def format_markdown(report: dict[str, Any]) -> str:
         f"# Harness Scan: `{report['repository']}`",
         "",
         f"- Framework mode: **{report['framework']}** (detected: {detected})",
+        f"- Scoring mode: **{report['scoring_mode']}**"
+        + (
+            f" (deterministic baseline + bounded AI adjustment `±{report['baseline']['max_ai_adjustment']:.1f}`)"
+            if report.get("baseline")
+            else " (AI rubric-guided grading from RUBRIC.md)"
+        ),
     ]
     if report["recommended_overlays"]:
         overlays = ", ".join(f"`{p}`" for p in report["recommended_overlays"])
@@ -783,6 +1071,31 @@ def format_markdown(report: dict[str, Any]) -> str:
             f"- Unnamed `Agent(...)` calls: **{len(report['unnamed_agents'])}** "
             f"({unassigned} unassigned / falls back to `'agent'`)"
         )
+
+    if report.get("baseline"):
+        b = report["baseline"]
+        dim_labels = {
+            "verification": "1. Verification & Review",
+            "effort": "2. Effort & Reasoning",
+            "process": "3. Process Guidance",
+            "tools": "4. Tool Design",
+            "multi_agent": "5. Multi-Agent Calibration",
+            "budgets": "6. Resource & Time Signals",
+            "feedback": "7. Feedback & Eval Loop",
+        }
+        out.extend([
+            "",
+            "## Deterministic Baseline Scores (`hybrid` mode)",
+            "",
+            f"- Baseline average: **{b['average']:.2f}** · Min bottleneck: **{b['min_score']:.1f}** (`{b['min_dimension']}`) · Status: **{b['status']}**",
+            f"- AI auditor may adjust each dimension by at most **`±{b['max_ai_adjustment']:.1f}`** with verified `path:line` justification.",
+            "",
+            "| Dimension | Baseline (0–10) | Deterministic Breakdown |",
+            "| :--- | :---: | :--- |",
+        ])
+        for key, label in dim_labels.items():
+            notes = "; ".join(b["reasons"][key])
+            out.append(f"| {label} | `{b['scores'][key]:.1f}` | {notes} |")
 
     out.extend(["", "## Largest Prompt Constants & Inline Prompts", ""])
     if not report["prompt_constants"]:
@@ -840,6 +1153,30 @@ def main() -> int:
         default="auto",
         help="Framework overlay mode (default: auto-detect from imports).",
     )
+    parser.add_argument(
+        "--scoring-mode",
+        choices=("hybrid", "rubric"),
+        default="hybrid",
+        help="Scoring mode: 'hybrid' (default, deterministic baseline + bounded AI adjustment) or 'rubric' (AI rubric-guided).",
+    )
+    parser.add_argument(
+        "--max-adjustment",
+        type=float,
+        default=2.0,
+        help="Maximum bounded AI adjustment (+/-) per dimension in hybrid mode (default: 2.0).",
+    )
+    parser.add_argument(
+        "--fail-below",
+        type=float,
+        default=None,
+        help="Optional CI gate: exit 2 if deterministic baseline average is below this threshold (requires hybrid mode).",
+    )
+    parser.add_argument(
+        "--fail-min-below",
+        type=float,
+        default=None,
+        help="Optional CI gate: exit 2 if deterministic baseline min bottleneck is below this threshold (requires hybrid mode).",
+    )
     parser.add_argument("--format", choices=("markdown", "json"), default="markdown")
     parser.add_argument("--min-prompt-chars", type=int, default=300)
     parser.add_argument("--max-samples", type=int, default=5)
@@ -851,6 +1188,8 @@ def main() -> int:
     report = scan_repository(
         args.repo,
         framework=args.framework,
+        scoring_mode=args.scoring_mode,
+        max_ai_adjustment=args.max_adjustment,
         min_prompt_chars=args.min_prompt_chars,
         max_samples=args.max_samples,
     )
@@ -858,6 +1197,12 @@ def main() -> int:
         print(json.dumps(report, indent=2))
     else:
         print(format_markdown(report))
+
+    if report.get("baseline"):
+        if args.fail_below is not None and report["baseline"]["average"] < args.fail_below:
+            return 2
+        if args.fail_min_below is not None and report["baseline"]["min_score"] < args.fail_min_below:
+            return 2
     return 0
 
 

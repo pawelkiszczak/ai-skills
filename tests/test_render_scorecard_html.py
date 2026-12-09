@@ -22,10 +22,20 @@ class TestRenderScorecardHtml(unittest.TestCase):
         html_out = renderer.render_html(renderer.EXAMPLE_SCHEMA)
         self.assertIn("<!DOCTYPE html>", html_out)
         self.assertIn("Support Agent", html_out)
-        # EXAMPLE_SCHEMA has avg ~6.5 and min 3.5 (<4.0), so bottleneck cap applies
+        # Astral is now the default theme (with Paper light toggle + Ready-to-Run Fix Prompts)
+        self.assertIn("--bg: #0D1025;", html_out)
+        self.assertIn(':root[data-theme="paper"]', html_out)
         self.assertIn("Hobbled (Bottleneck Cap)", html_out)
         self.assertIn("radar-svg", html_out)
         self.assertIn("What-If Roadmap Simulator", html_out)
+        self.assertIn("Ready-to-Run Fix Prompts", html_out)
+        self.assertIn("copy-selected-prompt", html_out)
+        self.assertIn("buildFixPrompt", html_out)
+        self.assertIn("Scoring mode: <strong>hybrid</strong>", html_out)
+        self.assertIn("baseline_scores", html_out)
+        # Astral default does not force personal pawkis wordmark or presenter name
+        self.assertNotIn('aria-label="pawkis"', html_out)
+        self.assertNotIn("Paweł Kiszczak", html_out)
 
     def test_escapes_script_breakout_and_html_entities(self) -> None:
         payload = {
@@ -76,6 +86,25 @@ class TestRenderScorecardHtml(unittest.TestCase):
             content = out_html.read_text(encoding="utf-8")
             self.assertIn("<!DOCTYPE html>", content)
             self.assertIn("Support Agent", content)
+
+    def test_optional_pawkis_and_neutral_themes(self) -> None:
+        pawkis_out = renderer.render_html(renderer.EXAMPLE_SCHEMA, theme="pawkis")
+        self.assertIn("--bg: #0D1025;", pawkis_out)
+        self.assertIn("--action: #FFBD80;", pawkis_out)
+        self.assertIn(':root[data-theme="paper"]', pawkis_out)
+        self.assertIn("--bg: #F4EFDF;", pawkis_out)
+        self.assertIn("--action: #B74728;", pawkis_out)
+        self.assertIn('--font-brand: "Pixelify Sans"', pawkis_out)
+        self.assertIn('--font-heading: "JetBrains Mono"', pawkis_out)
+        self.assertIn('--font-ui: "Inter"', pawkis_out)
+        self.assertIn("pawkis-theme", pawkis_out)
+        self.assertIn('aria-label="pawkis"', pawkis_out)
+        self.assertIn("Prepared by Paweł Kiszczak", pawkis_out)
+
+        neutral_out = renderer.render_html(renderer.EXAMPLE_SCHEMA, theme="neutral")
+        self.assertIn("--bg: #0f172a;", neutral_out)
+        self.assertNotIn("pawkis-theme", neutral_out)
+        self.assertNotIn("Paweł Kiszczak", neutral_out)
 
 
 if __name__ == "__main__":

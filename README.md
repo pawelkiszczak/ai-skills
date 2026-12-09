@@ -32,9 +32,11 @@ Inspired by Lance Martin's [*"Unhobbling agent harnesses"*](https://claude.dev/b
 - **Model-Tier Goldilocks Check** — Classifies frontier cloud models vs. local/smaller models vs. non-agentic pipelines *before* recommending removals.
 - **Zero-Dep Multi-Language Static Scanner** — Auto-detects frameworks via AST/import analysis (Python, TypeScript/JS, Go, Rust, YAML, `.j2`, Markdown) and outputs exact `path:line` telemetry.
 - **Progressive Framework Overlays** — Keeps `SKILL.md` lean and loads only the matching framework guide (`Pydantic AI`, `LangGraph`, `OpenAI Agents SDK`, `Claude Agent SDK`, `Vercel AI SDK`, `Google ADK`) on demand.
+- **Deterministic-First Scoring (`hybrid` default + `rubric` mode)** — Computes repeatable deterministic `0–10` baselines from AST/regex telemetry and bounds AI adjustments to `±2.0` with cited `path:line` justifications (or switch to `--scoring-mode rubric` for holistic AI grading).
 - **Gap-Free `0–10` Rubric + Bottleneck Cap** — Calibrated archetype baselines plus a bottleneck rule (`min < 4.0` caps headline status at *Hobbled*) so averages never mask a P0 blocker.
 - **Eval-Gated & Safety-Aware Refactoring** — Separates removable *effort boosters* from *security/compliance/PII boundaries* (never pruned) and gates edits on reproducible evals.
-- **Markdown + Interactive HTML Deliverables** — Defaults to clean Markdown for single repos, with a bundled zero-dep HTML scorecard renderer for multi-app comparisons and stakeholder reviews.
+- **Ready-to-Run Fix Prompts** — Every audit report (both Markdown and interactive HTML) generates self-contained, eval-gated fix prompts per `P0–P4` item—with 1-click copy buttons for individual fixes or a combined prompt for checked What-If Simulator items.
+- **Astral Dark + Paper Light Interactive HTML** — Defaults to **Astral dark** with a manual **Paper light** toggle, optional `--theme pawkis` personal branding, and offline single-file portability.
 
 ---
 
@@ -67,9 +69,9 @@ ln -s "$PWD/ai-skills/skills/unhobble-harness" ~/.agents/skills/unhobble-harness
 
 > The hero screenshot above shows the **Leaderboard & Sortable `0–10` Heatmap Matrix**, **7-Axis SVG Radar Comparison** (dashed green line = live What-If projection), and **What-If Roadmap Simulator**.
 
-### Per-App Deep-Dive — Guardrails & Benchmark Exposure
+### Per-App Deep-Dive — Guardrails, Benchmark Exposure & Ready-to-Run Fix Prompts
 
-Click any row to inspect scanner telemetry, strengths already unhobbled, security/compliance guardrails to preserve, and hobbling risks paired with measured benchmark impacts:
+Click any row to inspect scanner telemetry, strengths already unhobbled, security/compliance guardrails to preserve, hobbling risks paired with benchmark impacts, and **1-click copyable fix prompts** for every `P0–P4` action:
 
 <p align="center">
   <img src="docs/assets/scorecard-deepdive.png" alt="Interactive HTML Scorecard Deep-Dive Card" width="100%" />
@@ -120,15 +122,21 @@ Automatically detects the framework, recommends the right overlay, extracts Pyth
 Both scripts use **Python 3.10+ stdlib only**—zero `pip install` required:
 
 ```bash
-# 1. Scan any repository (auto-detects frameworks; prints exact path:line locations)
-python3 skills/unhobble-harness/scripts/scan_harness.py /path/to/repo --framework auto --format markdown
+# 1. Scan any repository (hybrid deterministic baseline by default + auto-detected framework)
+python3 skills/unhobble-harness/scripts/scan_harness.py /path/to/repo --framework auto --scoring-mode hybrid --format markdown
 
-# Force a specific framework overlay or emit full unclipped JSON
-python3 skills/unhobble-harness/scripts/scan_harness.py /path/to/repo --framework langgraph --format json
+# Use holistic rubric mode, force a framework overlay, or emit full unclipped JSON
+python3 skills/unhobble-harness/scripts/scan_harness.py /path/to/repo --scoring-mode rubric --framework langgraph --format json
 
-# 2. Render a standalone interactive HTML scorecard (works completely offline)
+# Optional deterministic CI gate (zero LLM calls; exits 2 if baseline drops below threshold)
+python3 skills/unhobble-harness/scripts/scan_harness.py . --fail-below 6.5 --fail-min-below 4.0
+
+# 2. Render a standalone interactive HTML scorecard (Astral dark + Paper light toggle by default)
 python3 skills/unhobble-harness/scripts/render_scorecard_html.py --schema > audit-data.json
 python3 skills/unhobble-harness/scripts/render_scorecard_html.py audit-data.json --output audit-scorecard.html
+
+# Optional: add pawkis-personal-brand wordmark & footer (--theme pawkis) or plain slate (--theme neutral)
+python3 skills/unhobble-harness/scripts/render_scorecard_html.py audit-data.json --theme pawkis --embed-fonts --output audit-scorecard-pawkis.html
 ```
 
 ---
