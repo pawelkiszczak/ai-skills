@@ -22,13 +22,13 @@ from pathlib import Path
 from typing import Any
 
 DIMENSIONS: list[tuple[str, str]] = [
-    ("verification", "Verification & Review"),
-    ("effort", "Effort & Reasoning"),
-    ("process", "Process Guidance"),
-    ("tools", "Tool Design"),
+    ("verification", "Verification"),
+    ("effort", "Effort"),
+    ("process", "Process"),
+    ("tools", "Tools"),
     ("multi_agent", "Multi-Agent"),
-    ("budgets", "Resource & Time"),
-    ("feedback", "Feedback & Evals"),
+    ("budgets", "Budgets"),
+    ("feedback", "Feedback"),
 ]
 
 EXAMPLE_SCHEMA: dict[str, Any] = {
@@ -197,7 +197,7 @@ def render_html(data: dict[str, Any]) -> str:
     color: var(--text);
     line-height: 1.5;
   }}
-  .wrap {{ max-width: 1240px; margin: 0 auto; padding: 28px 20px 64px; }}
+  .wrap {{ max-width: 1280px; margin: 0 auto; padding: 28px 24px 56px; }}
   header {{ display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 12px; border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 24px; }}
   h1 {{ margin: 0; font-size: 1.75rem; letter-spacing: -0.02em; }}
   h2 {{ margin: 0 0 12px; font-size: 1.15rem; color: #e2e8f0; }}
@@ -210,26 +210,31 @@ def render_html(data: dict[str, Any]) -> str:
     border: 1px solid var(--border);
     border-radius: 12px;
     padding: 18px 20px;
+    min-width: 0;
   }}
-  table {{ width: 100%; border-collapse: collapse; font-size: 0.88rem; }}
-  th, td {{ padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; }}
+  table {{ width: 100%; border-collapse: separate; border-spacing: 3px 4px; font-size: 0.84rem; }}
+  th, td {{ padding: 8px 7px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }}
   th {{ color: var(--muted); font-weight: 600; cursor: pointer; user-select: none; white-space: nowrap; }}
   th:hover {{ color: var(--text); }}
   tr.app-row {{ cursor: pointer; transition: background 0.12s; }}
   tr.app-row:hover {{ background: var(--surface-2); }}
-  tr.app-row.active {{ outline: 2px solid var(--accent); outline-offset: -2px; background: var(--surface-2); }}
+  tr.app-row.active td {{ background: rgba(56, 189, 248, 0.08); }}
+  tr.app-row.active td:first-child {{ box-shadow: inset 3px 0 0 var(--accent); }}
   .cell-score {{
     text-align: center;
     font-weight: 700;
     border-radius: 6px;
+    border-bottom: none;
     font-variant-numeric: tabular-nums;
+    min-width: 48px;
   }}
   .pill {{
     display: inline-block;
     padding: 2px 8px;
     border-radius: 999px;
-    font-size: 0.75rem;
+    font-size: 0.74rem;
     font-weight: 600;
+    white-space: nowrap;
     background: var(--surface-2);
     border: 1px solid var(--border);
   }}
@@ -371,7 +376,7 @@ function renderTable() {{
     const active = app.id === selectedId ? "active" : "";
     body += `<tr class="app-row ${{active}}" data-id="${{esc(app.id)}}">
       <td><strong>${{esc(app.name)}}</strong></td>
-      <td><span class="pill">${{esc(app.framework)}}</span> <span class="muted" style="font-size:0.8rem;">${{esc(app.model_tier)}}</span></td>`;
+      <td><div><span class="pill">${{esc(app.framework)}}</span></div><div class="muted" style="font-size:0.76rem; margin-top:3px; white-space:nowrap;">${{esc(app.model_tier)}}</div></td>`;
     DATA.dimensions.forEach(d => {{
       const s = app.scores[d.key];
       body += `<td class="cell-score" style="background:${{bandColor(s)}};">${{s.toFixed(1)}}</td>`;
