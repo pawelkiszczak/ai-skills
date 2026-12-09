@@ -23,6 +23,15 @@ Remove legacy prompt bloat, shouting boosters, narrow tool sprawl, redundant cri
 
 ---
 
+## 🧭 Available Skills
+
+| Skill | What It Does | Inspired By |
+| :--- | :--- | :--- |
+| [`unhobble-harness`](skills/unhobble-harness/SKILL.md) | Audit, grade (`0–10`), and simplify existing AI agent harnesses across 6 frameworks (with zero-dep scanner & interactive HTML scorecard). | Lance Martin, [*"Unhobbling agent harnesses"*](https://claude.dev/blog/unhobbling-agent-harnesses/) (`claude.dev`, Dec 8, 2026) & Pydantic AI skills |
+| [`idea-to-agent`](skills/idea-to-agent/SKILL.md) | Guide an AI agent use case from idea to sustained production through a 5-phase, 13-step delivery playbook (prioritization, Day-1 ARD, acceptance criteria, snapshot evals, hillclimbing, shadow mode, go-live & sustain). | Abby Sticha & Anthropic FDE, [*"How Anthropic's engineers turn ideas into AI agents"*](https://claude.com/resources/articles/how-anthropics-engineers-turn-ideas-into-ai-agents) (`claude.com`, Dec 7, 2026) |
+
+---
+
 ## ✨ Why `unhobble-harness`?
 
 Agent harnesses often accumulate rules, critics, wrappers, and caps built to patch older models. On modern frontier models, those constraints add **11%–89% token cost and latency** without improving accuracy—while on smaller local models, some guardrails are still load-bearing.
@@ -53,10 +62,13 @@ npx skills add pawelkiszczak/ai-skills
 ```bash
 git clone https://github.com/pawelkiszczak/ai-skills.git
 ln -s "$PWD/ai-skills/skills/unhobble-harness" ~/.agents/skills/unhobble-harness
+ln -s "$PWD/ai-skills/skills/idea-to-agent" ~/.agents/skills/idea-to-agent
 ```
 
 ### Example Prompts
 
+> *"Use `idea-to-agent` to run Phase 1 prioritization and readiness checkpoints on this workflow, then draft a Day-1 ARD."*
+>
 > *"Audit this repository with `unhobble-harness` and give me a `0–10` scorecard with `path:line` citations."*
 >
 > *"Compare our 4 agent services with `unhobble-harness` and generate an interactive HTML scorecard."*
