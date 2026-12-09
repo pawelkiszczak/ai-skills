@@ -1,96 +1,170 @@
-# ai-skills
+<div align="center">
 
-A curated collection of agent skills for auditing, simplifying, and improving AI agent harnesses.
+# `ai-skills`
 
-## Available Skill
+**Audit, grade (`0–10`), and unhobble AI agent harnesses across every major framework.**
 
-### [`unhobble-harness`](skills/unhobble-harness/SKILL.md)
+Remove legacy prompt bloat, shouting boosters, narrow tool sprawl, redundant critics, and hidden turn caps—while keeping deterministic guardrails and security boundaries matched to your model tier.
 
-Audit, grade (`0–10` with bottleneck floor), and refactor any AI agent harness and its system prompts to remove constraints that add token cost and latency without improving accuracy—while keeping deterministic guardrails and security boundaries matched to the target model's capability tier.
+[![CI](https://github.com/pawelkiszczak/ai-skills/actions/workflows/ci.yml/badge.svg)](https://github.com/pawelkiszczak/ai-skills/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](skills/unhobble-harness/scripts/scan_harness.py)
+[![Zero Dependencies](https://img.shields.io/badge/Scripts-Zero%20Dependencies-10b981.svg)](#standalone-cli-tools)
 
-Includes disclosed **framework overlays** loaded on demand when auditing:
+[Quick Start](#-quick-start) · [Screenshots](#-visual-tour) · [Supported Frameworks](#-supported-frameworks) · [7 Dimensions](#-the-7-audit-dimensions) · [CLI Tools](#-standalone-cli-tools)
 
-| Framework | Languages | Overlay |
-| :--- | :--- | :--- |
-| **Pydantic AI** (`pydantic_ai`, `pydantic-ai-harness`) | Python | [`frameworks/pydantic-ai.md`](skills/unhobble-harness/frameworks/pydantic-ai.md) |
-| **LangGraph / LangChain** (`langgraph`, `@langchain/langgraph`) | Python, TS/JS | [`frameworks/langgraph.md`](skills/unhobble-harness/frameworks/langgraph.md) |
-| **OpenAI Agents SDK** (`openai-agents`, `@openai/agents`) | Python, TS/JS | [`frameworks/openai-agents.md`](skills/unhobble-harness/frameworks/openai-agents.md) |
-| **Claude Agent SDK** (`claude_agent_sdk`, `@anthropic-ai/claude-agent-sdk`) | Python, TS/JS | [`frameworks/claude-agent-sdk.md`](skills/unhobble-harness/frameworks/claude-agent-sdk.md) |
-| **Vercel AI SDK** (`ai`, `@ai-sdk/*`) | TS/JS | [`frameworks/vercel-ai.md`](skills/unhobble-harness/frameworks/vercel-ai.md) |
-| **Google ADK** (`google.adk`, `@google/adk`) | Python, TS/JS | [`frameworks/google-adk.md`](skills/unhobble-harness/frameworks/google-adk.md) |
+</div>
 
-- **Inspired by:** Lance Martin, [*"Unhobbling agent harnesses"*](https://claude.dev/blog/unhobbling-agent-harnesses/) (`claude.dev`, Dec 8, 2026) and the official Pydantic AI skills (`building-pydantic-ai-agents` & `pydantic-ai-harness`).
+<br />
 
-```text
-skills/unhobble-harness/
-├── SKILL.md                           # Model-tier check, framework router, 7-dimension audit, safety/eval-gated refactor
-├── ANTI-PATTERNS.md                   # 9 anti-patterns, measured costs, effort vs. security boundary guide
-├── RUBRIC.md                          # Gap-free 0–10 scoring bands, bottleneck cap, calibrated archetypes
-├── frameworks/
-│   ├── pydantic-ai.md                 # Pydantic AI overlay, scoring deltas & recipes
-│   ├── langgraph.md                   # LangGraph / LangChain overlay, scoring deltas & recipes
-│   ├── openai-agents.md               # OpenAI Agents SDK overlay, scoring deltas & recipes
-│   ├── claude-agent-sdk.md            # Claude Agent SDK / Anthropic overlay, scoring deltas & recipes
-│   ├── vercel-ai.md                   # Vercel AI SDK overlay, scoring deltas & recipes
-│   └── google-adk.md                  # Google ADK overlay, scoring deltas & recipes
-├── templates/
-│   └── audit-report.md                # Reusable Markdown audit report template (telemetry + P0–P4)
-└── scripts/
-    ├── scan_harness.py                # Zero-dep multi-language AST/regex scanner (--framework auto|generic|<fw>)
-    └── render_scorecard_html.py       # Zero-dep standalone interactive HTML scorecard renderer
-```
-
-#### The 7 Audit Dimensions (`0–10` Scale)
-
-1. **Verification & Review** — Verification rituals and redundant per-step critics vs. deterministic checks, typed validators, or a single final completion check.
-2. **Effort & Reasoning** — Native `effort` / `Thinking` / `Reasoning` / `ThinkingConfig` vs. ALL-CAPS effort boosters and reasoning scaffolds (preserving security/compliance boundaries).
-3. **Process Guidance** — Goal and completion criteria + progressive disclosure (`defer_loading=True`, skills, dynamic instructions) vs. monolithic system prompts and rigid DAGs.
-4. **Tool Design** — General composable interfaces (shell, SQL, `CodeMode`, PTC, `activeTools`) vs. overlapping single-purpose wrappers.
-5. **Multi-Agent Calibration** — Single agent + progressive capabilities and optional delegation (`as_tool`, `AgentTool`, `DynamicWorkflow`) vs. mandatory org-chart handoffs/crews.
-6. **Resource & Time Signals** — Generous token budgets, proactive remaining step/time notices (`RemainingSteps`, `prepareStep`, `before_model_request`, `before_model_callback`), and output compaction vs. hidden caps.
-7. **Feedback & Eval Loop** — Unattended `report_issue` tool (with telemetry safety), clean tracing, deterministic tests (`TestModel`, `MockLanguageModel`), and eval-gated verification (`adk eval`, `pydantic_evals`, LangSmith).
+<p align="center">
+  <img src="docs/assets/scorecard-overview.png" alt="Interactive Unhobbling Harness Scorecard — Leaderboard, 0–10 Heatmap Matrix, 7-Axis SVG Radar Comparison, and What-If Roadmap Simulator" width="100%" />
+</p>
 
 ---
 
-## Installation
+## ✨ Why `unhobble-harness`?
 
-### Via Skills CLI (Claude Code, Codex, Cursor, Antigravity, etc.)
+Agent harnesses often accumulate rules, critics, wrappers, and caps built to patch older models. On modern frontier models, those constraints add **11%–89% token cost and latency** without improving accuracy—while on smaller local models, some guardrails are still load-bearing.
+
+Inspired by Lance Martin's [*"Unhobbling agent harnesses"*](https://claude.dev/blog/unhobbling-agent-harnesses/) (`claude.dev`, Dec 8, 2026) and the official Pydantic AI skills, [`unhobble-harness`](skills/unhobble-harness/SKILL.md) gives your coding agent a repeatable, evidence-backed workflow:
+
+- **Model-Tier Goldilocks Check** — Classifies frontier cloud models vs. local/smaller models vs. non-agentic pipelines *before* recommending removals.
+- **Zero-Dep Multi-Language Static Scanner** — Auto-detects frameworks via AST/import analysis (Python, TypeScript/JS, Go, Rust, YAML, `.j2`, Markdown) and outputs exact `path:line` telemetry.
+- **Progressive Framework Overlays** — Keeps `SKILL.md` lean and loads only the matching framework guide (`Pydantic AI`, `LangGraph`, `OpenAI Agents SDK`, `Claude Agent SDK`, `Vercel AI SDK`, `Google ADK`) on demand.
+- **Gap-Free `0–10` Rubric + Bottleneck Cap** — Calibrated archetype baselines plus a bottleneck rule (`min < 4.0` caps headline status at *Hobbled*) so averages never mask a P0 blocker.
+- **Eval-Gated & Safety-Aware Refactoring** — Separates removable *effort boosters* from *security/compliance/PII boundaries* (never pruned) and gates edits on reproducible evals.
+- **Markdown + Interactive HTML Deliverables** — Defaults to clean Markdown for single repos, with a bundled zero-dep HTML scorecard renderer for multi-app comparisons and stakeholder reviews.
+
+---
+
+## 🚀 Quick Start
+
+### Install via Skills CLI (Claude Code, Codex, Cursor, Antigravity, etc.)
 
 ```bash
 npx skills add pawelkiszczak/ai-skills
 ```
 
-### Manual Installation
+### Manual Symlink Install
 
 ```bash
 git clone https://github.com/pawelkiszczak/ai-skills.git
 ln -s "$PWD/ai-skills/skills/unhobble-harness" ~/.agents/skills/unhobble-harness
 ```
 
+### Example Prompts
+
+> *"Audit this repository with `unhobble-harness` and give me a `0–10` scorecard with `path:line` citations."*
+>
+> *"Compare our 4 agent services with `unhobble-harness` and generate an interactive HTML scorecard."*
+>
+> *"Use `unhobble-harness` to prune ALL-CAPS effort boosters and defer specialist capabilities—gated on our pytest evals."*
+
 ---
 
-## Standalone Scripts
+## 📸 Visual Tour
+
+> The hero screenshot above shows the **Leaderboard & Sortable `0–10` Heatmap Matrix**, **7-Axis SVG Radar Comparison** (dashed green line = live What-If projection), and **What-If Roadmap Simulator**.
+
+### Per-App Deep-Dive — Guardrails & Benchmark Exposure
+
+Click any row to inspect scanner telemetry, strengths already unhobbled, security/compliance guardrails to preserve, and hobbling risks paired with measured benchmark impacts:
+
+<p align="center">
+  <img src="docs/assets/scorecard-deepdive.png" alt="Interactive HTML Scorecard Deep-Dive Card" width="100%" />
+</p>
+
+### Zero-Dependency Static Scanner (`scan_harness.py`)
+
+Automatically detects the framework, recommends the right overlay, extracts Python AST prompt constants (`Assign`, `AnnAssign`, inline `instructions=`, `@*.instructions`), flags unnamed `Agent(...)` calls, and prints exact `path:line` signal locations:
+
+<p align="center">
+  <img src="docs/assets/scanner-cli.png" alt="scan_harness.py CLI Markdown Output" width="92%" />
+</p>
+
+---
+
+## 🧩 Supported Frameworks
+
+`scan_harness.py --framework auto` detects imports across Python and JS/TS automatically and points the agent to the matching disclosed overlay:
+
+| Framework | Languages | Overlay & Recipes | Key Unhobbling Primitives |
+| :--- | :--- | :--- | :--- |
+| **Pydantic AI** (`pydantic_ai`, `pydantic-ai-harness`) | Python | [`frameworks/pydantic-ai.md`](skills/unhobble-harness/frameworks/pydantic-ai.md) | `Capability(..., defer_loading=True)`, `CodeMode`, `Thinking(effort=...)`, `Hooks`, `ProcessHistory`, `ToolOutputLimits`, `TestModel` |
+| **LangGraph / LangChain** (`langgraph`, `@langchain/langgraph`) | Python, TS/JS | [`frameworks/langgraph.md`](skills/unhobble-harness/frameworks/langgraph.md) | `RemainingSteps` pre-cap notices, minimal `create_react_agent` vs. rigid `StateGraph` DAGs, `with_structured_output` |
+| **OpenAI Agents SDK** (`openai-agents`, `@openai/agents`) | Python, TS/JS | [`frameworks/openai-agents.md`](skills/unhobble-harness/frameworks/openai-agents.md) | `ModelSettings(reasoning=Reasoning(effort=...))`, optional `as_tool()` vs. mandatory `handoffs`, deterministic guardrails, `RunHooks` |
+| **Claude Agent SDK** (`claude_agent_sdk`, `anthropic`) | Python, TS/JS | [`frameworks/claude-agent-sdk.md`](skills/unhobble-harness/frameworks/claude-agent-sdk.md) | `ClaudeAgentOptions(effort=..., max_turns=..., max_budget_usd=...)`, `PreToolUse`/`PostToolUse` hooks, `defer_loading`, adaptive thinking |
+| **Vercel AI SDK** (`ai`, `@ai-sdk/*`) | TS/JS | [`frameworks/vercel-ai.md`](skills/unhobble-harness/frameworks/vercel-ai.md) | `stopWhen: stepCountIs(n)`, `prepareStep` budget notices & `activeTools` scoping, `providerOptions` effort, `MockLanguageModel` |
+| **Google ADK** (`google.adk`, `@google/adk`) | Python, TS/JS | [`frameworks/google-adk.md`](skills/unhobble-harness/frameworks/google-adk.md) | `BuiltInPlanner(ThinkingConfig)` vs. `PlanReActPlanner`, `LlmAgent` + `AgentTool` vs. nested workflow trees, `before_model_callback`, `adk eval` |
+| **Custom / Generic Harnesses** | Python, TS/JS, Go, Rust | [`SKILL.md`](skills/unhobble-harness/SKILL.md) | Framework-agnostic 7-dimension audit, `ANTI-PATTERNS.md`, and `RUBRIC.md` |
+
+---
+
+## 📊 The 7 Audit Dimensions
+
+| # | Dimension | What Gets Flagged | Unhobbled Target |
+| :-: | :--- | :--- | :--- |
+| **1** | **Verification & Review** | Verification rituals (*"double-check"*), per-step LLM critics (`+23%` to `+89%` cost) | Deterministic post-checks, typed validators, or single bounded final check |
+| **2** | **Effort & Reasoning** | ALL-CAPS effort boosters (`+11%` cost), `<brainstorm>`/`<thinking>` tags, `</think>` cutoffs | Native `effort` / `reasoning_effort` / `Thinking` params; calm positive rules |
+| **3** | **Process Guidance** | Monolithic >35–100 KB system prompts, rigid multi-stage DAGs | Goal + completion criteria; progressive skills & deferred capabilities |
+| **4** | **Tool Design** | 15–40+ overlapping narrow CRUD wrappers | General composable tools (shell, SQL, `CodeMode`, PTC, tool search) |
+| **5** | **Multi-Agent Calibration** | Mandatory org-chart handoffs & specialist hierarchies (`+55%` cost) | Single agent + progressive skills; optional general/isolated delegation |
+| **6** | **Resource & Time Signals** | Tight `max_tokens` starving thinking, hidden turn/request caps | Generous thinking budgets + proactive pre-cap notices + output compaction |
+| **7** | **Feedback & Eval Loop** | Missing eval gate, no environment issue reporting, unnamed traces | Unattended `report_issue` (untrusted telemetry), named agents, automated evals |
+
+---
+
+## 🛠️ Standalone CLI Tools
+
+Both scripts use **Python 3.10+ stdlib only**—zero `pip install` required:
 
 ```bash
-# Multi-language static scanner (auto-detects frameworks; or force --framework generic|pydantic-ai|langgraph|openai-agents|claude-agent-sdk|vercel-ai|google-adk)
+# 1. Scan any repository (auto-detects frameworks; prints exact path:line locations)
 python3 skills/unhobble-harness/scripts/scan_harness.py /path/to/repo --framework auto --format markdown
 
-# Full unclipped JSON telemetry
-python3 skills/unhobble-harness/scripts/scan_harness.py /path/to/repo --format json
+# Force a specific framework overlay or emit full unclipped JSON
+python3 skills/unhobble-harness/scripts/scan_harness.py /path/to/repo --framework langgraph --format json
 
-# Inspect HTML scorecard input schema and render standalone interactive HTML
+# 2. Render a standalone interactive HTML scorecard (works completely offline)
 python3 skills/unhobble-harness/scripts/render_scorecard_html.py --schema > audit-data.json
 python3 skills/unhobble-harness/scripts/render_scorecard_html.py audit-data.json --output audit-scorecard.html
 ```
 
 ---
 
-## Development & Tests
+## 📂 Repository Structure
+
+```text
+ai-skills/
+├── docs/assets/                       # README screenshots (scorecard + CLI)
+├── skills/unhobble-harness/
+│   ├── SKILL.md                       # Core workflow, model-tier check, framework router, eval-gated refactor
+│   ├── ANTI-PATTERNS.md               # 9 anti-patterns, measured benchmark costs, effort vs. security guide
+│   ├── RUBRIC.md                      # Gap-free 0–10 rubric bands, bottleneck cap, 7 calibrated archetypes
+│   ├── frameworks/                    # Disclosed framework overlays (loaded on demand)
+│   │   ├── pydantic-ai.md
+│   │   ├── langgraph.md
+│   │   ├── openai-agents.md
+│   │   ├── claude-agent-sdk.md
+│   │   ├── vercel-ai.md
+│   │   └── google-adk.md
+│   ├── templates/
+│   │   └── audit-report.md            # Markdown report template (telemetry + bottleneck + P0–P4)
+│   └── scripts/
+│       ├── scan_harness.py            # Multi-language AST/regex static scanner
+│       └── render_scorecard_html.py   # Offline interactive HTML scorecard generator
+└── tests/                             # Zero-dependency unittest suite (runs in CI)
+```
+
+---
+
+## 🧪 Development & Testing
 
 ```bash
 python3 -m unittest discover -s tests -v
 ```
 
-## License
+## 📄 License
 
 [Apache-2.0](LICENSE)
