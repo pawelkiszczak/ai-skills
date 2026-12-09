@@ -40,14 +40,18 @@ For `0–10` scoring anchors and calibrated archetype baselines, read [`RUBRIC.m
 
 ## 3. Produce the audit report
 
-Always deliver a structured Markdown audit report (follow [`templates/audit-report.md`](templates/audit-report.md)) containing:
+Before writing the final deliverable (unless the user already specified a format), ask which output format they prefer:
+
+- **Markdown (`.md`)** — structured audit report following [`templates/audit-report.md`](templates/audit-report.md)
+- **Interactive HTML (`.html`)** — standalone interactive scorecard presentation (leaderboard, sortable click-to-inspect `0–10` heatmap matrix, 7-axis radar comparison, per-app deep-dives, benchmark exposure, and what-if roadmap simulator)
+- **Both (`.md` + `.html`)**
+
+Every report must include:
 
 1. **Model-Tier Verdict** — Target model tier (frontier / local / non-agentic) and its Goldilocks-zone implications.
 2. **0–10 Scorecard Matrix** — Scores across all 7 dimensions plus overall average (side-by-side table when comparing multiple apps).
 3. **Dimension Findings** — Verified `path:line` citations, strengths already unhobbled, and concrete hobbling risks per area.
 4. **Prioritized Action Plan** — Ranked `P0–P4` changes paired with the repo's existing eval gate and expected cost/latency/accuracy impact.
-
-When comparing multiple apps or when the user asks for a visual/interactive presentation, also generate a standalone interactive HTML scorecard deck (heatmap matrix, radar chart, per-app deep-dive, and what-if roadmap simulator).
 
 ## 4. Refactor with an eval gate
 

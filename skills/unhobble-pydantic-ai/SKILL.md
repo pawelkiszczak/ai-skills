@@ -50,14 +50,18 @@ For the full 9-pattern benchmark catalog and `0–10` rubric anchors, see [`../u
 
 ## 3. Produce the audit report
 
-Deliver a structured Markdown audit report (using [`../unhobble-harness/templates/audit-report.md`](../unhobble-harness/templates/audit-report.md)) containing:
+Before writing the final deliverable (unless the user already specified a format), ask which output format they prefer:
+
+- **Markdown (`.md`)** — structured audit report using [`../unhobble-harness/templates/audit-report.md`](../unhobble-harness/templates/audit-report.md)
+- **Interactive HTML (`.html`)** — standalone interactive scorecard presentation (leaderboard, sortable click-to-inspect `0–10` heatmap matrix, 7-axis radar comparison, per-app deep-dives, benchmark exposure, and what-if roadmap simulator)
+- **Both (`.md` + `.html`)**
+
+Every report must include:
 
 1. **Model-Tier & Capability Verdict** — Target model tier, current `pydantic_ai` / `pydantic-ai-harness` primitives detected, and Goldilocks assessment.
 2. **0–10 Scorecard Matrix** — All 7 dimensions + overall average (side-by-side when comparing multiple apps).
 3. **Dimension Findings** — Verified `path:line` citations, positive capabilities already in use, and concrete Pydantic AI remediation targets.
 4. **Prioritized Eval-Gated Action Plan** — Ranked `P0–P4` changes paired with `TestModel` / `pydantic_evals` / benchmark gates.
-
-When comparing multiple apps or requested by the user, also generate a standalone interactive HTML scorecard deck.
 
 ## 4. Refactor with an eval gate
 
