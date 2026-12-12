@@ -106,6 +106,14 @@ class TestRenderScorecardHtml(unittest.TestCase):
         self.assertNotIn("pawkis-theme", neutral_out)
         self.assertNotIn("Paweł Kiszczak", neutral_out)
 
+    def test_finding_origin_and_incident_test_in_scorecard(self) -> None:
+        html_out = renderer.render_html(renderer.EXAMPLE_SCHEMA)
+        self.assertIn("reactive_fix a1b2c3d (#412)", html_out)
+        self.assertIn("Origin / why added:", html_out)
+        self.assertIn("Scar-to-Test pre-step:", html_out)
+        self.assertIn("scar-to-test first:", html_out)
+        self.assertIn("tests/test_refund_guard.py", html_out)
+
 
 if __name__ == "__main__":
     unittest.main()

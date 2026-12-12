@@ -43,7 +43,7 @@ Inspired by Lance Martin's [*"Unhobbling agent harnesses"*](https://claude.dev/b
 - **Progressive Framework Overlays** — Keeps `SKILL.md` lean and loads only the matching framework guide (`Pydantic AI`, `LangGraph`, `OpenAI Agents SDK`, `Claude Agent SDK`, `Vercel AI SDK`, `Google ADK`) on demand.
 - **Deterministic-First Scoring (`hybrid` default + `rubric` mode)** — Computes repeatable deterministic `0–10` baselines from AST/regex telemetry and bounds AI adjustments to `±2.0` with cited `path:line` justifications (or switch to `--scoring-mode rubric` for holistic AI grading).
 - **Gap-Free `0–10` Rubric + Bottleneck Cap** — Calibrated archetype baselines plus a bottleneck rule (`min < 4.0` caps headline status at *Hobbled*) so averages never mask a P0 blocker.
-- **Eval-Gated & Safety-Aware Refactoring** — Separates removable *effort boosters* from *security/compliance/PII boundaries* (never pruned) and gates edits on reproducible evals.
+- **Eval-Gated & Scar-Aware Refactoring** — Uses `git log -S` pickaxe provenance (`--git-provenance auto`) to distinguish day-1 template boilerplate from production scars, turns uncovered incident patches into regression tests *before* removal, and preserves security/compliance/PII boundaries.
 - **Ready-to-Run Fix Prompts** — Every audit report (both Markdown and interactive HTML) generates self-contained, eval-gated fix prompts per `P0–P4` item—with 1-click copy buttons for individual fixes or a combined prompt for checked What-If Simulator items.
 - **Astral Dark + Paper Light Interactive HTML** — Defaults to **Astral dark** with a manual **Paper light** toggle, optional `--theme pawkis` personal branding, and offline single-file portability.
 
@@ -134,8 +134,8 @@ Automatically detects the framework, recommends the right overlay, extracts Pyth
 Both scripts use **Python 3.10+ stdlib only**—zero `pip install` required:
 
 ```bash
-# 1. Scan any repository (hybrid deterministic baseline by default + auto-detected framework)
-python3 skills/unhobble-harness/scripts/scan_harness.py /path/to/repo --framework auto --scoring-mode hybrid --format markdown
+# 1. Scan any repository (hybrid deterministic baseline + git pickaxe provenance by default)
+python3 skills/unhobble-harness/scripts/scan_harness.py /path/to/repo --framework auto --scoring-mode hybrid --git-provenance auto --format markdown
 
 # Use holistic rubric mode, force a framework overlay, or emit full unclipped JSON
 python3 skills/unhobble-harness/scripts/scan_harness.py /path/to/repo --scoring-mode rubric --framework langgraph --format json

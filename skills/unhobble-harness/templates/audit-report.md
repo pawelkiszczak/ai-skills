@@ -22,6 +22,7 @@
 | Tool definitions (inventory) | `N` | `<eager vs. deferred / CodeMode>` |
 | Positive primitives detected | `N` | `<e.g., Thinking, defer_loading, CodeMode, Hooks, TestModel>` |
 | Anti-pattern signals detected | `N` | `<verification rituals, reasoning scaffolds, deprecated APIs>` |
+| Git provenance (checks traced) | `N` | `<initial scaffolding vs. reactive_fix scars / vague commits>` |
 
 ## 3. 0–10 Scorecard Matrix
 
@@ -40,14 +41,14 @@
 
 ## 4. Dimension Findings
 
-### Already Unhobbled (Keep)
-- `<path:line>` — `<what works well and why>`
+### Already Unhobbled & Load-Bearing Scars (Keep)
+- `<path:line>` — `<what works well or why a historical fix (commit/issue) remains load-bearing>`
 
 ### Security & Compliance Guardrails (Preserve / Harden)
 - `<path:line>` — `<safety/PII/trust boundaries that must not be pruned>`
 
 ### Hobbling Risks & Anti-Patterns
-- `<path:line>` — `<anti-pattern category, measured evidence, concrete fix>`
+- `<path:line>` (`<origin: initial | reactive_fix sha (#ref): why it went in>`) — `<anti-pattern category, measured evidence, concrete fix>`
 
 ## 5. Prioritized Action Plan (Eval-Gated)
 
@@ -68,10 +69,10 @@ Copy any prompt below into your coding agent to apply one class of unhobbling ch
 ```text
 Apply P0 from the unhobbling audit to `<repo-name>`:
 
-1. Target: `<path:line>` — `<specific anti-pattern to remove and exact replacement primitive>`.
-2. Preserve guardrails: do NOT delete security/compliance rules at `<path:line>` (rephrase calmly or enforce deterministically in code).
-3. Eval gate: run `<baseline eval command>` before editing and record score, tokens, and latency.
-4. Scope: apply ONLY this P0 change class. Re-run `<eval command>` after editing; keep the diff only if accuracy is preserved or improved while reducing cost/latency, otherwise revert and report why.
+1. Scar-to-Test pre-step (include when target traces to an uncovered `reactive_fix` incident `<sha/#ref>`): encode `<originating failure mode>` as a regression test in `<test-path>` (or deterministic post-check) first and confirm it passes before removing the check.
+2. Target: `<path:line>` — `<specific anti-pattern to remove/model-gate and exact replacement primitive>`.
+3. Preserve guardrails & load-bearing scars: keep security/compliance rules and verified invariants at `<path:line>` intact (rephrase calmly or enforce deterministically in code).
+4. Eval gate: run `<baseline eval command>` (plus any new incident test) before and after editing. Apply only this P0 change class; keep the diff only if accuracy is preserved or improved while reducing cost/latency, otherwise revert and report why.
 ```
 
 ### P1 — `<short action title>`

@@ -21,6 +21,7 @@ import ast
 import json
 import os
 import re
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -100,7 +101,34 @@ BASE_INVENTORY_REGEXES = {
         r"\b(subagent|sub_agent|sub_agents|SubAgents|GENERAL_PURPOSE_SUBAGENT|handoff|handoffs|supervisor)\b",
         re.I,
     ),
+    "review_checks": re.compile(
+        r"\b("
+        r"(?:(?:second|post|final)_)?(?:critic|review(?:er)?|verifier|evaluator|judge|reflection|finalizer)_(?:agent|node|step|pass|loop|model|check)"
+        r"|_(?:finalizer|loop_guard)"
+        r"|loop_guard|force_final|verify_completion|llm_(?:as_)?judge|self_(?:critique|reflect\w*)"
+        r")\b",
+        re.I,
+    ),
 }
+
+COMMIT_PREFIX_RE = re.compile(
+    r"^(?:feat|fix|hotfix|chore|refactor|docs|test|perf|style|ci|build|revert)(?:\([^)]*\))?!?:\s*",
+    re.I,
+)
+COMMIT_REF_RE = re.compile(r"(?:#\d+\b|\b[A-Z]{2,10}-\d+\b)")
+NON_TICKET_PREFIXES = {"GPT", "GLM", "QWEN", "LLAMA", "CLAUDE", "UTF", "SHA", "ISO", "PEP", "RFC", "CVE"}
+REACTIVE_COMMIT_RE = re.compile(
+    r"\b(fix\w*|hotfix\w*|bug\w*|incident\w*|regress\w*|prevent\w*|workaround\w*|"
+    r"guard\w*|loop\w*|retry|retries|tuning|patch\w*|fallback|mitigat\w*)\b",
+    re.I,
+)
+VAGUE_SUBJECT_RE = re.compile(
+    r"(?:(?:minor|small|quick|more|misc|general|various)\s+)*"
+    r"(?:(?:agent|agents|prompt|prompts|harness|llm|model|code|review|check|checks)\s+)*"
+    r"(?:update|updates|improvement|improvements|improvmenets|tweak|tweaks|fix|fixes|"
+    r"change|changes|cleanup|polish|refactor|wip|work|stuff|tuning)",
+    re.I,
+)
 
 # Anti-pattern signals (hobbling candidates)
 BASE_ANTI_PATTERN_REGEXES = {
@@ -592,12 +620,297 @@ def _scan_lines(
     max_samples: int,
 ) -> None:
     for key, rx in patterns.items():
-        hits = [
-            {"line": idx, "snippet": line.strip()[:120]}
-            for idx, line in enumerate(lines, 1)
-            if rx.search(line)
-        ]
+        hits: list[dict[str, Any]] = []
+        for idx, line in enumerate(lines, 1):
+            m = rx.search(line)
+            if m:
+                hits.append({
+                    "line": idx,
+                    "snippet": line.strip()[:120],
+                    "match": m.group(0)[:80],
+                })
         _merge_hits(target, key, rel, hits, max_samples)
+
+
+def _run_git(cwd: Path, args: list[str], timeout: float = 2.0) -> subprocess.CompletedProcess[str] | None:
+    try:
+        return subprocess.run(
+            ["git", "-C", str(cwd), *args],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _probe_git_repo(root: Path) -> tuple[dict[str, Any] | None, str | None]:
+    top_proc = _run_git(root, ["rev-parse", "--show-toplevel"])
+    if top_proc is None or top_proc.returncode != 0 or not top_proc.stdout.strip():
+        return None, "not_a_git_repository"
+    toplevel = Path(top_proc.stdout.strip()).resolve()
+
+    shallow_proc = _run_git(root, ["rev-parse", "--is-shallow-repository"])
+    if shallow_proc is not None and shallow_proc.returncode == 0 and shallow_proc.stdout.strip() == "true":
+        return None, "shallow_clone"
+
+    tracked_proc = _run_git(root, ["rev-list", "-n", "1", "HEAD", "--", "."])
+    if tracked_proc is None or tracked_proc.returncode != 0 or not tracked_proc.stdout.strip():
+        return None, "untracked_directory"
+
+    roots_proc = _run_git(toplevel, ["rev-list", "--max-parents=0", "HEAD"])
+    root_shas = (
+        {line.strip() for line in roots_proc.stdout.splitlines() if line.strip()}
+        if roots_proc is not None and roots_proc.returncode == 0
+        else set()
+    )
+    return {"toplevel": toplevel, "root_shas": root_shas}, None
+
+
+def _extract_commit_refs(text: str) -> list[str]:
+    refs: list[str] = []
+    for tok in COMMIT_REF_RE.findall(text):
+        if not tok.startswith("#"):
+            prefix = tok.split("-", 1)[0].upper()
+            if prefix in NON_TICKET_PREFIXES:
+                continue
+        if tok not in refs:
+            refs.append(tok)
+    return refs
+
+
+def _classify_commit(
+    full_sha: str,
+    short_sha: str,
+    date: str,
+    subject: str,
+    body: str,
+    root_shas: set[str],
+) -> dict[str, Any]:
+    combined = f"{subject}\n{body}".strip()
+    refs = _extract_commit_refs(combined)
+    if full_sha in root_shas:
+        origin_kind = "initial"
+    elif REACTIVE_COMMIT_RE.search(combined) or refs:
+        origin_kind = "reactive_fix"
+    else:
+        origin_kind = "incremental"
+
+    core_subj = COMMIT_PREFIX_RE.sub("", subject).strip()
+    body_clean = "\n".join(
+        line.strip()
+        for line in body.splitlines()
+        if line.strip() and not line.lower().startswith(("co-authored-by:", "signed-off-by:"))
+    )
+    vague_message = (
+        origin_kind != "initial"
+        and not body_clean
+        and not refs
+        and (
+            len(core_subj.split()) <= 1
+            or bool(VAGUE_SUBJECT_RE.fullmatch(core_subj))
+        )
+    )
+    return {
+        "sha": short_sha,
+        "date": date,
+        "subject": subject.strip()[:140],
+        "body_excerpt": body_clean[:200] if body_clean else "",
+        "origin_kind": origin_kind,
+        "refs": refs,
+        "vague_message": vague_message,
+    }
+
+
+def _clean_pickaxe_needle(snippet: str) -> str:
+    cleaned = re.sub(r"\s{2,}(?:#|//).*$", "", snippet).strip()
+    cleaned = cleaned.strip("\"'`, ")
+    return cleaned[:90]
+
+
+def _lookup_git_provenance_for_hit(
+    *,
+    root: Path,
+    toplevel: Path,
+    root_shas: set[str],
+    rel_path: str,
+    line: int,
+    snippet: str,
+    match_text: str,
+    cache: dict[tuple[str, str], dict[str, Any] | None],
+) -> dict[str, Any] | None:
+    abs_file = (root / rel_path).resolve()
+    try:
+        git_rel = abs_file.relative_to(toplevel).as_posix()
+    except ValueError:
+        return None
+
+    fmt = "%H%x1f%h%x1f%cs%x1f%s%x1f%b%x1e"
+    needles: list[str] = []
+    clean_line = _clean_pickaxe_needle(snippet)
+    if len(clean_line) >= 5:
+        needles.append(clean_line)
+    clean_match = match_text.strip()
+    if len(clean_match) >= 5 and clean_match not in needles:
+        needles.append(clean_match)
+
+    for needle in needles:
+        cache_key = (git_rel, needle)
+        if cache_key in cache:
+            if cache[cache_key] is not None:
+                return cache[cache_key]
+            continue
+        proc = _run_git(
+            toplevel,
+            ["log", f"-S{needle}", "--reverse", f"--format={fmt}", "--", git_rel],
+        )
+        if proc is not None and proc.returncode == 0 and "\x1e" in proc.stdout:
+            first_rec = proc.stdout.split("\x1e", 1)[0].lstrip("\r\n")
+            parts = first_rec.split("\x1f", 4)
+            if len(parts) == 5:
+                parsed = _classify_commit(parts[0], parts[1], parts[2], parts[3], parts[4], root_shas)
+                cache[cache_key] = parsed
+                return parsed
+        cache[cache_key] = None
+
+    if line >= 1:
+        proc = _run_git(
+            toplevel,
+            ["log", "-L", f"{line},{line}:{git_rel}", "--no-patch", "-n", "1", f"--format={fmt}"],
+        )
+        if proc is not None and proc.returncode == 0 and "\x1e" in proc.stdout:
+            first_rec = proc.stdout.split("\x1e", 1)[0].lstrip("\r\n")
+            parts = first_rec.split("\x1f", 4)
+            if len(parts) == 5 and len(parts[0]) >= 7:
+                return _classify_commit(parts[0], parts[1], parts[2], parts[3], parts[4], root_shas)
+    return None
+
+
+def _enrich_git_provenance(
+    *,
+    root: Path,
+    mode: str,
+    max_provenance: int,
+    anti_patterns: dict[str, list[dict[str, Any]]],
+    inventory: dict[str, list[dict[str, Any]]],
+    prompts: list[dict[str, Any]],
+    agent_docs: list[dict[str, Any]],
+) -> dict[str, Any]:
+    if mode == "off" or max_provenance <= 0:
+        return {
+            "mode": mode,
+            "available": False,
+            "reason": "disabled",
+            "checked": 0,
+            "scars_found": 0,
+            "vague_origins": 0,
+            "entries": [],
+        }
+
+    ctx, err = _probe_git_repo(root)
+    if ctx is None:
+        return {
+            "mode": mode,
+            "available": False,
+            "reason": err,
+            "checked": 0,
+            "scars_found": 0,
+            "vague_origins": 0,
+            "entries": [],
+        }
+
+    candidates: list[tuple[str, str, str, dict[str, Any], int, str]] = []
+    seen_locs: set[tuple[str, int]] = set()
+
+    def _enqueue_bucket(category: str, bucket: dict[str, list[dict[str, Any]]], keys: list[str]) -> None:
+        for sig in keys:
+            for file_entry in bucket.get(sig, []):
+                fpath = file_entry["path"]
+                for sample in file_entry.get("samples", []):
+                    loc = (fpath, int(sample["line"]))
+                    if loc in seen_locs:
+                        continue
+                    seen_locs.add(loc)
+                    candidates.append((
+                        category,
+                        sig,
+                        fpath,
+                        sample,
+                        int(sample["line"]),
+                        str(sample.get("match") or ""),
+                    ))
+
+    _enqueue_bucket("anti_pattern", anti_patterns, list(anti_patterns.keys()))
+    _enqueue_bucket(
+        "inventory",
+        inventory,
+        [k for k in ("review_checks", "agent_handoffs", "subagent_orchestration", "workflow_agents") if k in inventory],
+    )
+
+    for p in prompts:
+        for gs in p.get("guardrail_candidate_samples", []):
+            line_no = int(p["line"]) + int(gs["line_offset"]) - 1
+            loc = (p["path"], line_no)
+            if loc not in seen_locs:
+                seen_locs.add(loc)
+                candidates.append((
+                    "guardrail_candidate",
+                    "guardrail_candidate",
+                    p["path"],
+                    gs,
+                    line_no,
+                    (gs.get("hits") or [""])[0],
+                ))
+    for d in agent_docs:
+        for gs in d.get("guardrail_candidate_samples", []):
+            line_no = int(gs["line_offset"])
+            loc = (d["path"], line_no)
+            if loc not in seen_locs:
+                seen_locs.add(loc)
+                candidates.append((
+                    "guardrail_candidate",
+                    "guardrail_candidate",
+                    d["path"],
+                    gs,
+                    line_no,
+                    (gs.get("hits") or [""])[0],
+                ))
+
+    cache: dict[tuple[str, str], dict[str, Any] | None] = {}
+    entries: list[dict[str, Any]] = []
+    for category, sig, fpath, sample_ref, line_no, match_txt in candidates[:max_provenance]:
+        prov = _lookup_git_provenance_for_hit(
+            root=root,
+            toplevel=ctx["toplevel"],
+            root_shas=ctx["root_shas"],
+            rel_path=fpath,
+            line=line_no,
+            snippet=str(sample_ref.get("snippet") or ""),
+            match_text=match_txt,
+            cache=cache,
+        )
+        if prov is None:
+            continue
+        sample_ref["provenance"] = prov
+        entries.append({
+            "category": category,
+            "signal": sig,
+            "path": fpath,
+            "line": line_no,
+            "snippet": str(sample_ref.get("snippet") or ""),
+            **prov,
+        })
+
+    return {
+        "mode": mode,
+        "available": True,
+        "reason": None,
+        "checked": len(entries),
+        "scars_found": sum(1 for e in entries if e["origin_kind"] == "reactive_fix"),
+        "vague_origins": sum(1 for e in entries if e["vague_message"]),
+        "entries": entries,
+    }
 
 
 def _clamp_score(val: float) -> float:
@@ -868,6 +1181,8 @@ def scan_repository(
     max_ai_adjustment: float = 2.0,
     min_prompt_chars: int = 300,
     max_samples: int = 5,
+    git_provenance: str = "auto",
+    max_provenance: int = 15,
 ) -> dict[str, Any]:
     root = root.resolve()
     prompts: list[dict[str, Any]] = []
@@ -1032,6 +1347,16 @@ def scan_repository(
         else None
     )
 
+    provenance_report = _enrich_git_provenance(
+        root=root,
+        mode=git_provenance,
+        max_provenance=max_provenance,
+        anti_patterns=anti_patterns,
+        inventory=inventory,
+        prompts=prompts[:25],
+        agent_docs=agent_docs[:25],
+    )
+
     return {
         "repository": root.name,
         "framework": effective_framework,
@@ -1050,10 +1375,30 @@ def scan_repository(
         "anti_pattern_totals": anti_totals,
         "positive_primitive_totals": pos_totals,
         "baseline": baseline,
+        "git_provenance": provenance_report,
         "inventory": inventory,
         "anti_patterns": anti_patterns,
         "positive_primitives": positive_primitives,
     }
+
+
+def _format_provenance_badge(prov: dict[str, Any] | None) -> str:
+    if not prov:
+        return ""
+    kind = prov.get("origin_kind", "unknown")
+    sha = prov.get("sha", "?")
+    date = prov.get("date", "")
+    subj = str(prov.get("subject") or "").replace("`", "'")
+    if len(subj) > 72:
+        subj = subj[:69] + "..."
+    flags: list[str] = []
+    if prov.get("vague_message"):
+        flags.append("vague commit")
+    if prov.get("refs"):
+        flags.append("refs: " + ", ".join(prov["refs"][:3]))
+    flag_str = f" [{'; '.join(flags)}]" if flags else ""
+    date_str = f" {date}" if date else ""
+    return f" _(origin: `{kind}` `{sha}`{date_str}{flag_str} — \"{subj}\")_"
 
 
 def _append_signal_locations(
@@ -1073,7 +1418,8 @@ def _append_signal_locations(
         for entry in file_entries[:max_files_per_signal]:
             for sample in entry["samples"][:max_hits_per_file]:
                 snippet = sample["snippet"].replace("`", "'")
-                out.append(f"  - `{entry['path']}:{sample['line']}` — `{snippet}`")
+                prov_tag = _format_provenance_badge(sample.get("provenance"))
+                out.append(f"  - `{entry['path']}:{sample['line']}` — `{snippet}`{prov_tag}")
         if len(file_entries) > max_files_per_signal:
             out.append(
                 f"  - _...and {len(file_entries) - max_files_per_signal} more file(s); run `--format json` for full list._"
@@ -1110,6 +1456,15 @@ def format_markdown(report: dict[str, Any]) -> str:
             f"`{k}`={v}" for k, v in report["positive_primitive_totals"].items()
         ),
     ])
+
+    gp = report.get("git_provenance") or {}
+    if gp.get("available"):
+        out.append(
+            f"- Git provenance (`{gp.get('mode', 'auto')}`): **{gp.get('checked', 0)}** check(s) traced "
+            f"(**{gp.get('scars_found', 0)}** reactive scar(s), **{gp.get('vague_origins', 0)}** vague commit(s))"
+        )
+    elif gp.get("mode") == "always":
+        out.append(f"- Git provenance (`always`): unavailable (`{gp.get('reason', 'unknown')}`)")
 
     if "pydantic-ai" in report["active_frameworks"]:
         unassigned = sum(1 for a in report["unnamed_agents"] if not a["assigned_to_var"])
@@ -1230,6 +1585,18 @@ def main() -> int:
         help="Optional CI gate: exit 2 if deterministic baseline min bottleneck is below this threshold (requires hybrid mode).",
     )
     parser.add_argument("--format", choices=("markdown", "json"), default="markdown")
+    parser.add_argument(
+        "--git-provenance",
+        choices=("auto", "always", "off"),
+        default="auto",
+        help="Trace introducing git commit via pickaxe (`git log -S`) for flagged checks (default: auto).",
+    )
+    parser.add_argument(
+        "--max-provenance",
+        type=int,
+        default=15,
+        help="Maximum number of flagged checks to enrich with git provenance (default: 15).",
+    )
     parser.add_argument("--min-prompt-chars", type=int, default=300)
     parser.add_argument("--max-samples", type=int, default=5)
     args = parser.parse_args()
@@ -1244,6 +1611,8 @@ def main() -> int:
         max_ai_adjustment=args.max_adjustment,
         min_prompt_chars=args.min_prompt_chars,
         max_samples=args.max_samples,
+        git_provenance=args.git_provenance,
+        max_provenance=args.max_provenance,
     )
     if args.format == "json":
         print(json.dumps(report, indent=2))

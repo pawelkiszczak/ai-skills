@@ -430,6 +430,118 @@ class TestScanHarness(unittest.TestCase):
                     f"Broken link `{target}` in {md_file.relative_to(REPO_ROOT)}",
                 )
 
+    def test_git_provenance_pickaxe_scars_vague_commits_and_reformat_resilience(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            def git(*args: str) -> None:
+                subprocess.run(
+                    [
+                        "git",
+                        "-C",
+                        str(root),
+                        "-c",
+                        "user.name=Tester",
+                        "-c",
+                        "user.email=tester@example.com",
+                        "-c",
+                        "commit.gpgsign=false",
+                        *args,
+                    ],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+
+            git("init")
+
+            # 1. Initial commit: day-1 boilerplate verification ritual
+            (root / "agent.py").write_text(
+                'PROMPT = "You run migrations. Please double-check your work."\n',
+                encoding="utf-8",
+            )
+            git("add", "agent.py")
+            git("commit", "-m", "feat: initial agent harness")
+
+            # 2. Formatting commit: moves line around; pickaxe (-S --reverse) must still report initial
+            (root / "agent.py").write_text(
+                "# Reformatted header\n\n"
+                "PROMPT = (\n"
+                '    "You run migrations. "\n'
+                '    "Please double-check your work."\n'
+                ")\n",
+                encoding="utf-8",
+            )
+            git("add", "agent.py")
+            git("commit", "-m", "chore: reformat prompt lines")
+
+            # 3. Reactive fix commit with issue ref (#412) + model token GPT-5 (must not be parsed as Jira ref)
+            (root / "agent.py").write_text(
+                "# Reformatted header\n\n"
+                "PROMPT = (\n"
+                '    "You run migrations. "\n'
+                '    "Please double-check your work."\n'
+                ")\n"
+                "second_review_agent = build_migration_reviewer()\n",
+                encoding="utf-8",
+            )
+            git("add", "agent.py")
+            git(
+                "commit",
+                "-m",
+                "fix: add second_review_agent after skipped migration (#412)",
+                "-m",
+                "Agent on GPT-5 marked migration complete without executing it.",
+            )
+
+            # 4. Vague commit adding a loop guard without explaining why
+            (root / "agent.py").write_text(
+                "# Reformatted header\n\n"
+                "PROMPT = (\n"
+                '    "You run migrations. "\n'
+                '    "Please double-check your work."\n'
+                ")\n"
+                "second_review_agent = build_migration_reviewer()\n"
+                "async def _loop_guard(ctx): return None\n",
+                encoding="utf-8",
+            )
+            git("add", "agent.py")
+            git("commit", "-m", "feat: agent improvements")
+
+            report = scan_harness.scan_repository(root, framework="auto", git_provenance="auto")
+            self.assertEqual(report["inventory_totals"]["review_checks"], 2)
+
+            gp = report["git_provenance"]
+            self.assertTrue(gp["available"])
+            self.assertEqual(gp["checked"], 3)
+            self.assertEqual(gp["scars_found"], 1)
+            self.assertEqual(gp["vague_origins"], 1)
+
+            by_signal_line = {(e["signal"], e["line"]): e for e in gp["entries"]}
+            ritual_entry = next(e for e in gp["entries"] if e["signal"] == "verification_rituals")
+            self.assertEqual(ritual_entry["origin_kind"], "initial")
+            self.assertFalse(ritual_entry["vague_message"])
+
+            scar_entry = by_signal_line[("review_checks", 7)]
+            self.assertEqual(scar_entry["origin_kind"], "reactive_fix")
+            self.assertEqual(scar_entry["refs"], ["#412"])
+            self.assertFalse(scar_entry["vague_message"])
+
+            vague_entry = by_signal_line[("review_checks", 8)]
+            self.assertEqual(vague_entry["origin_kind"], "incremental")
+            self.assertTrue(vague_entry["vague_message"])
+
+            md = scan_harness.format_markdown(report)
+            self.assertIn("Git provenance (`auto`): **3** check(s) traced (**1** reactive scar(s), **1** vague commit(s))", md)
+            self.assertIn("`reactive_fix`", md)
+            self.assertIn("refs: #412", md)
+            self.assertIn("[vague commit]", md)
+
+            # Opt-out mode skips git lookups cleanly
+            off_report = scan_harness.scan_repository(root, framework="auto", git_provenance="off")
+            self.assertFalse(off_report["git_provenance"]["available"])
+            self.assertEqual(off_report["git_provenance"]["reason"], "disabled")
+
 
 if __name__ == "__main__":
     unittest.main()

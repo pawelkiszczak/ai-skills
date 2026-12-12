@@ -93,6 +93,7 @@ EXAMPLE_SCHEMA: dict[str, Any] = {
                     "dimension": "effort",
                     "location": "app/prompts.py:45",
                     "summary": "35 ALL-CAPS boosters without native Thinking(effort=...).",
+                    "origin": "reactive_fix a1b2c3d (#412) — added shouting rules after skipped refund check",
                     "benchmark": "+11% cost/ticket from uncalibrated emphasis shouting.",
                 },
             ],
@@ -116,6 +117,7 @@ EXAMPLE_SCHEMA: dict[str, Any] = {
                 {
                     "priority": "P1",
                     "title": "Replace effort boosters with Thinking(effort='medium')",
+                    "incident_test": "Add a TestModel unit test in tests/test_refund_guard.py asserting refund eligibility check runs before completion (#412)",
                     "eval_gate": "pytest evals/test_support_evals.py",
                     "impact": "-11% cost/ticket",
                     "deltas": {"effort": 4.0},
@@ -786,7 +788,7 @@ function buildFixPrompt(app, act) {{
   const relFindings = (app.findings || []).filter(f => dims.includes(f.dimension));
   const stripDot = s => String(s || "").trim().replace(/\\.+$/, "");
   const locLine = relFindings.length
-    ? relFindings.map(f => `${{f.location || "n/a"}} (${{stripDot(f.summary)}})`).join("; ")
+    ? relFindings.map(f => `${{f.location || "n/a"}} (${{stripDot(f.summary)}}${{f.origin ? ` [origin: ${{stripDot(f.origin)}}]` : ""}})`).join("; ")
     : "inspect the relevant files flagged in the audit";
   const guardrails = (app.guardrails || []).length
     ? app.guardrails.map(stripDot).join("; ")
@@ -794,13 +796,20 @@ function buildFixPrompt(app, act) {{
   const gate = act.eval_gate
     ? `run \\`${{act.eval_gate}}\\` before and after; keep the diff only if accuracy holds or improves while reducing cost/latency, otherwise revert.`
     : "no eval suite was detected—build a minimal regression test first (or confirm before editing), then verify before/after behavior.";
-  return [
+  const lines = [
     `Apply ${{prio}} from the unhobbling audit to \\`${{app.name}}\\` (framework: \\`${{app.framework}}\\`):`,
-    `1. Change: ${{stripDot(act.title)}}.`,
-    `2. Target evidence: ${{locLine}}.`,
-    `3. Preserve guardrails: ${{guardrails}}.`,
-    `4. Eval gate: ${{gate}}`,
-  ].join("\\n");
+  ];
+  let step = 1;
+  if (act.incident_test && String(act.incident_test).trim()) {{
+    lines.push(`${{step++}}. Scar-to-Test pre-step: ${{stripDot(act.incident_test)}}.`);
+  }}
+  lines.push(
+    `${{step++}}. Change: ${{stripDot(act.title)}}.`,
+    `${{step++}}. Target evidence: ${{locLine}}.`,
+    `${{step++}}. Preserve guardrails: ${{guardrails}}.`,
+    `${{step++}}. Eval gate: ${{gate}}`,
+  );
+  return lines.join("\\n");
 }}
 
 function buildCombinedPrompt(app, indices) {{
@@ -809,7 +818,10 @@ function buildCombinedPrompt(app, indices) {{
   if (selected.length === 1) return buildFixPrompt(app, selected[0]);
   const steps = selected.map((act, idx) => {{
     const prio = act.priority || `P${{idx}}`;
-    return `${{idx + 1}}. [${{prio}}] ${{act.title}}${{act.eval_gate ? ` (gate: \\`${{act.eval_gate}}\\`)` : ""}}`;
+    const scar = act.incident_test && String(act.incident_test).trim()
+      ? ` [scar-to-test first: ${{String(act.incident_test).trim()}}]`
+      : "";
+    return `${{idx + 1}}. [${{prio}}] ${{act.title}}${{scar}}${{act.eval_gate ? ` (gate: \\`${{act.eval_gate}}\\`)` : ""}}`;
   }}).join("\\n");
   const guardrails = (app.guardrails || []).length
     ? app.guardrails.join("; ")
@@ -1041,6 +1053,7 @@ function renderDeepDive() {{
     ? `<ul class="list">${{app.findings.map(f => `<li>
         <span class="pill">${{esc(f.dimension || "general")}}</span>
         <code>${{esc(f.location || "n/a")}}</code> — ${{esc(f.summary || "")}}
+        ${{f.origin ? `<div class="muted" style="font-size:0.84rem;">Origin / why added: ${{esc(f.origin)}}</div>` : ""}}
         ${{f.benchmark ? `<div class="muted" style="font-size:0.84rem;">Benchmark exposure: ${{esc(f.benchmark)}}</div>` : ""}}
       </li>`).join("")}}</ul>`
     : `<p class="muted">No hobbling findings recorded.</p>`;
