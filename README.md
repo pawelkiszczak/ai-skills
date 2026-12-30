@@ -29,6 +29,7 @@ Remove legacy prompt bloat, shouting boosters, narrow tool sprawl, redundant cri
 | :--- | :--- | :--- |
 | [`unhobble-harness`](skills/unhobble-harness/SKILL.md) | Audit, grade (`0–10`), and simplify existing AI agent harnesses across 6 frameworks (with zero-dep scanner & interactive HTML scorecard). | Lance Martin, [*"Unhobbling agent harnesses"*](https://claude.dev/blog/unhobbling-agent-harnesses/) (`claude.dev`, Dec 8, 2026) & Pydantic AI skills |
 | [`idea-to-agent`](skills/idea-to-agent/SKILL.md) | Guide an AI agent use case from idea to sustained production through a 5-phase, 13-step delivery playbook (prioritization, Day-1 ARD, acceptance criteria, snapshot evals, hillclimbing, shadow mode, go-live & sustain). | Abby Sticha & Anthropic FDE, [*"How Anthropic's engineers turn ideas into AI agents"*](https://claude.com/resources/articles/how-anthropics-engineers-turn-ideas-into-ai-agents) (`claude.com`, Dec 7, 2026) |
+| [`unslop-ui`](skills/unslop-ui/SKILL.md) | Strip UI slop and refactor screens in 6 ordered passes (task-ranked visual hierarchy, 24px/1.5px outline icons, 5-token 60-30-10 color, 8pt spacing tokens, 4-style type scale, and floating-layer Liquid Glass) with a zero-dep interactive before/after HTML comparator. | Apple HIG (Liquid Glass, concentric geometry, 44pt targets), 8-point grid & WCAG AA (`4.5:1`) |
 
 ---
 
@@ -63,10 +64,13 @@ npx skills add pawelkiszczak/ai-skills
 git clone https://github.com/pawelkiszczak/ai-skills.git
 ln -s "$PWD/ai-skills/skills/unhobble-harness" ~/.agents/skills/unhobble-harness
 ln -s "$PWD/ai-skills/skills/idea-to-agent" ~/.agents/skills/idea-to-agent
+ln -s "$PWD/ai-skills/skills/unslop-ui" ~/.agents/skills/unslop-ui
 ```
 
 ### Example Prompts
 
+> *"Use `unslop-ui` to strip emojis, gradients, and off-grid spacing from this screen, apply Liquid Glass to floating controls, and render an interactive before/after HTML comparison."*
+>
 > *"Use `idea-to-agent` to run Phase 1 prioritization and readiness checkpoints on this workflow, then draft a Day-1 ARD."*
 >
 > *"Audit this repository with `unhobble-harness` and give me a `0–10` scorecard with `path:line` citations."*
@@ -131,7 +135,7 @@ Automatically detects the framework, recommends the right overlay, extracts Pyth
 
 ## 🛠️ Standalone CLI Tools
 
-Both scripts use **Python 3.10+ stdlib only**—zero `pip install` required:
+All bundled scripts use **Python 3.10+ stdlib only**—zero `pip install` required:
 
 ```bash
 # 1. Scan any repository (hybrid deterministic baseline + git pickaxe provenance by default)
@@ -149,6 +153,10 @@ python3 skills/unhobble-harness/scripts/render_scorecard_html.py audit-data.json
 
 # Optional: add pawkis-personal-brand wordmark & footer (--theme pawkis) or plain slate (--theme neutral)
 python3 skills/unhobble-harness/scripts/render_scorecard_html.py audit-data.json --theme pawkis --embed-fonts --output audit-scorecard-pawkis.html
+
+# 3. Render an interactive Before/After UI comparison (Split Slider, Side-by-Side, A/B Flip)
+python3 skills/unslop-ui/scripts/render_before_after_html.py --schema > comparison.json
+python3 skills/unslop-ui/scripts/render_before_after_html.py comparison.json --output unslop-before-after.html
 ```
 
 ---
@@ -158,22 +166,29 @@ python3 skills/unhobble-harness/scripts/render_scorecard_html.py audit-data.json
 ```text
 ai-skills/
 ├── docs/assets/                       # README screenshots (scorecard + CLI)
-├── skills/unhobble-harness/
-│   ├── SKILL.md                       # Core workflow, model-tier check, framework router, eval-gated refactor
-│   ├── ANTI-PATTERNS.md               # 9 anti-patterns, measured benchmark costs, effort vs. security guide
-│   ├── RUBRIC.md                      # Gap-free 0–10 rubric bands, bottleneck cap, 7 calibrated archetypes
-│   ├── frameworks/                    # Disclosed framework overlays (loaded on demand)
-│   │   ├── pydantic-ai.md
-│   │   ├── langgraph.md
-│   │   ├── openai-agents.md
-│   │   ├── claude-agent-sdk.md
-│   │   ├── vercel-ai.md
-│   │   └── google-adk.md
-│   ├── templates/
-│   │   └── audit-report.md            # Markdown report template (telemetry + bottleneck + P0–P4)
-│   └── scripts/
-│       ├── scan_harness.py            # Multi-language AST/regex static scanner
-│       └── render_scorecard_html.py   # Offline interactive HTML scorecard generator
+├── skills/
+│   ├── idea-to-agent/                 # 5-phase, 13-step agent delivery playbook & ARD templates
+│   ├── unslop-ui/
+│   │   ├── SKILL.md                   # 6-pass UI cleanup workflow & completion checks
+│   │   ├── RECIPES.md                 # Disclosed CSS/Tailwind, SVG refraction, SwiftUI & contrast math
+│   │   └── scripts/
+│   │       └── render_before_after_html.py  # Offline interactive Before/After HTML comparator
+│   └── unhobble-harness/
+│       ├── SKILL.md                   # Core workflow, model-tier check, framework router, eval-gated refactor
+│       ├── ANTI-PATTERNS.md           # 9 anti-patterns, measured benchmark costs, effort vs. security guide
+│       ├── RUBRIC.md                  # Gap-free 0–10 rubric bands, bottleneck cap, 7 calibrated archetypes
+│       ├── frameworks/                # Disclosed framework overlays (loaded on demand)
+│       │   ├── pydantic-ai.md
+│       │   ├── langgraph.md
+│       │   ├── openai-agents.md
+│       │   ├── claude-agent-sdk.md
+│       │   ├── vercel-ai.md
+│       │   └── google-adk.md
+│       ├── templates/
+│       │   └── audit-report.md        # Markdown report template (telemetry + bottleneck + P0–P4)
+│       └── scripts/
+│           ├── scan_harness.py        # Multi-language AST/regex static scanner
+│           └── render_scorecard_html.py   # Offline interactive HTML scorecard generator
 └── tests/                             # Zero-dependency unittest suite (runs in CI)
 ```
 
