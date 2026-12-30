@@ -135,11 +135,20 @@ _DEMO_AFTER_HTML = """<!DOCTYPE html>
 EXAMPLE_SCHEMA: dict[str, Any] = {
     "title": "Contractor Payout Screen — Unslop Refactor",
     "date": "2026-12-30",
+    "default_mode": "split",
     "screens": [
         {
             "id": "payout-overview",
             "name": "Payout Overview",
             "task": "Review and release today's approved contractor payout batch.",
+            "selected_passes": [
+                "hierarchy",
+                "icons",
+                "color",
+                "spacing",
+                "typography",
+                "liquid_glass",
+            ],
             "before_html": _DEMO_BEFORE_HTML,
             "after_html": _DEMO_AFTER_HTML,
             "passes": {
@@ -221,6 +230,13 @@ def _normalize_payload(data: dict[str, Any], base_dir: Path | None = None) -> di
     if not isinstance(data, dict) or not isinstance(data.get("screens"), list) or not data["screens"]:
         raise ValueError("Input JSON must be an object with a non-empty 'screens' list.")
 
+    default_mode = str(data.get("default_mode") or "split").lower()
+    if default_mode not in {"split", "side", "flip"}:
+        raise ValueError(f"default_mode must be 'split', 'side', or 'flip', got: {default_mode!r}")
+
+    valid_pass_keys = {k for k, _ in PASS_DEFINITIONS}
+    top_selected = data.get("selected_passes") if isinstance(data.get("selected_passes"), list) else None
+
     screens: list[dict[str, Any]] = []
     for idx, raw in enumerate(data["screens"]):
         if not isinstance(raw, dict):
@@ -230,10 +246,22 @@ def _normalize_payload(data: dict[str, Any], base_dir: Path | None = None) -> di
         before_html = raw.get("before_html") if isinstance(raw.get("before_html"), str) else None
         after_html = raw.get("after_html") if isinstance(raw.get("after_html"), str) else None
 
+        raw_selected = raw.get("selected_passes") if isinstance(raw.get("selected_passes"), list) else top_selected
+        selected_set: set[str] | None = None
+        if raw_selected is not None:
+            unknown = [str(k) for k in raw_selected if str(k) not in valid_pass_keys]
+            if unknown:
+                raise ValueError(f"Unknown pass key(s) in selected_passes: {unknown}")
+            selected_set = {str(k) for k in raw_selected}
+
         raw_passes = raw.get("passes") if isinstance(raw.get("passes"), dict) else {}
         passes: list[dict[str, Any]] = []
         for key, label in PASS_DEFINITIONS:
+            if selected_set is not None and key not in selected_set:
+                continue
             entry = raw_passes.get(key) if isinstance(raw_passes.get(key), dict) else {}
+            if entry.get("skipped") is True:
+                continue
             changes = entry.get("changes") if isinstance(entry.get("changes"), list) else []
             passes.append(
                 {
@@ -261,6 +289,7 @@ def _normalize_payload(data: dict[str, Any], base_dir: Path | None = None) -> di
     return {
         "title": str(data.get("title") or "Unslop UI — Before / After Comparison"),
         "date": str(data.get("date") or ""),
+        "default_mode": default_mode,
         "screens": screens,
     }
 
@@ -347,17 +376,21 @@ def render_html(data: dict[str, Any], *, base_dir: Path | None = None) -> str:
             f'<span class="t-caption" data-split-readout>50%</span>'
             f"</div>"
             f"</div>"
-            f'<section class="passes-section" aria-label="6-pass summary">'
-            f'<h2 class="t-headline">6-pass refactor summary</h2>'
+            f'<section class="passes-section" aria-label="Pass summary">'
+            f'<h2 class="t-headline">{len(scr["passes"])}-pass refactor summary</h2>'
             f'<div class="passes-grid">{"".join(pass_cards)}</div>'
             f"</section>"
             f"</section>"
         )
 
     meta_date = f'<span class="t-caption">{date_esc}</span>' if date_esc else ""
+    default_mode = norm["default_mode"]
+    split_pressed = "true" if default_mode == "split" else "false"
+    side_pressed = "true" if default_mode == "side" else "false"
+    flip_pressed = "true" if default_mode == "flip" else "false"
 
     return f"""<!DOCTYPE html>
-<html lang="en" data-theme="dark" data-mode="split" data-viewport="full" data-ab="after">
+<html lang="en" data-theme="dark" data-mode="{default_mode}" data-viewport="full" data-ab="after">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -774,15 +807,15 @@ def render_html(data: dict[str, Any], *, base_dir: Path | None = None) -> str:
 
     <nav class="glass-toolbar" aria-label="Comparison controls">
       <div class="control-cluster" role="group" aria-label="Comparison view mode">
-        <button type="button" class="pill-btn t-body" data-set-mode="split" aria-pressed="true">
+        <button type="button" class="pill-btn t-body" data-set-mode="split" aria-pressed="{split_pressed}">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M8 8l-4 4 4 4M16 8l4 4-4 4"/></svg>
           Split
         </button>
-        <button type="button" class="pill-btn t-body" data-set-mode="side" aria-pressed="false">
+        <button type="button" class="pill-btn t-body" data-set-mode="side" aria-pressed="{side_pressed}">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="8" height="16" rx="2"/><rect x="13" y="4" width="8" height="16" rx="2"/></svg>
           Side-by-side
         </button>
-        <button type="button" class="pill-btn t-body" data-set-mode="flip" aria-pressed="false">
+        <button type="button" class="pill-btn t-body" data-set-mode="flip" aria-pressed="{flip_pressed}">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3l4 4-4 4M3 11V9a2 2 0 012-2h16M7 21l-4-4 4-4M21 13v2a2 2 0 01-2 2H3"/></svg>
           A/B Flip
         </button>

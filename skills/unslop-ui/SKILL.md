@@ -1,25 +1,49 @@
 ---
 name: unslop-ui
-description: Strip UI slop and refactor screens in 6 ordered passes — task-ranked visual hierarchy, 24px/1.5px outline icons over emojis, 5-token 60-30-10 semantic color, 8-point spacing tokens (8/16/24/32/48), 4-style type scale, and floating-layer Liquid Glass — with an interactive before/after HTML comparison. Use when asked to unslop or declutter a screen, clean up AI-generated UI, enforce an 8pt grid or 4-style type scale, replace UI emojis and decorative gradients, or apply Liquid Glass to navigation, filters, sheets, and floating controls.
+description: Strip UI slop and refactor screens across 6 ordered passes — task-ranked visual hierarchy, 24px/1.5px outline icons over emojis, 5-token 60-30-10 semantic color, 8-point spacing tokens (8/16/24/32/48), 4-style type scale, and floating-layer Liquid Glass — querying target scope, active passes, and result format up front. Use when asked to unslop or declutter a screen, clean up AI-generated UI, enforce an 8pt grid or 4-style type scale, replace UI emojis and decorative gradients, or apply Liquid Glass to navigation, filters, sheets, and floating controls.
 license: Apache-2.0
 compatibility: Web (CSS, Tailwind, React, Vue, Svelte) and Apple platforms (SwiftUI, UIKit); requires Python 3.10+ for bundled before/after HTML comparison generator
 metadata:
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
-Refactor cluttered or AI-generated interfaces into focused, task-first screens by executing 6 sequential cleanup passes and presenting an interactive before/after comparison.
-
-By default, apply all 6 passes directly to the target screen's code while keeping its existing framework and component idioms. Switch to read-only mode (findings table + interactive before/after HTML prototype without editing project files) only when the user explicitly asks for an audit or preview first.
+Refactor cluttered or AI-generated interfaces into focused, task-first screens by confirming target scope, active passes, and delivery format with the user, running the chosen cleanup passes in `1 → 6` order, and presenting measurable before/after results.
 
 For stack-specific code patterns (CSS custom properties, Tailwind v3/v4, SVG icon wrappers, worst-case glass contrast math, and SwiftUI `.glassEffect()`), read [`RECIPES.md`](RECIPES.md).
 
-## 0. Capture the `Before` baseline
+## 0. Query the user & capture the `Before` baseline
 
-Before touching layout or styles, record the starting state so the final comparison shows measurable change rather than guesswork:
+### Step 0a: Confirm target, passes, and output mode
 
-1. **Identify the primary user task** — State in one sentence what the user came to this screen to accomplish.
-2. **Snapshot the `Before` state** — Capture a rendered screenshot (`before.png`) when a browser, dev server, or simulator is available; for web views without a live browser, save a self-contained HTML/CSS snapshot (`before_html`).
-3. **Count baseline slop signals** — Tally competing headlines/CTAs, emoji characters in UI chrome, distinct colors and decorative gradients, off-grid spacing values (anything outside `0, 8, 16, 24, 32, 48`), distinct font size/weight combinations, and drop shadows or misplaced glass effects.
+Inspect the workspace briefly to locate candidate screens, routes, components, or screenshots, then query the user in **one batched intake prompt** (using the harness's structured question tool such as `ask_question` / `AskUserQuestion` when available, or a concise numbered prompt in plain chat) for any of these three choices not already specified in their request:
+
+1. **What to unslop** — Which exact screen, component, route, or multi-screen flow to target (pre-populate options from discovered project views, and confirm the screen's primary user task if ambiguous).
+2. **Which passes to take** — Let the user pick the full sequence or a custom subset (executed in ascending `1 → 6` order):
+   - `(Recommended) All 6 passes (1 → 6 in order)`
+   - Or select individual passes (`is_multi_select: true` when picking subsets):
+     - `1. Visual hierarchy` — task ranking, progressive disclosure, one headline, one primary CTA
+     - `2. Icons, not emojis` — `24px` / `1.5px` rounded outline family, `currentColor`, `44px` touch targets
+     - `3. Color usage` — 5 semantic tokens, `60-30-10` neutrals + single accent, flat fills
+     - `4. 8-point spacing` — `{8, 16, 24, 32, 48}` grid, uniform screen margin, proximity grouping
+     - `5. Type scale` — 4 styles (`Title`, `Headline`, `Body`, `Caption`), 1 typeface, 2 weights, `1.2–1.5` line height
+     - `6. Liquid Glass` — floating layer only, blur + refraction + specular rim + concentric radii, solid CTA, `>= 4.5:1` AA
+3. **How to apply & show the results** — Let the user choose the execution and presentation format:
+   - `(Recommended) Refactor code directly + interactive Before/After HTML comparison` (Split Slider, Side-by-Side, and A/B Flip viewer + concise chat delta summary)
+   - `Read-only preview: interactive Before/After HTML prototype + path:line findings` (leaves project source files untouched)
+   - `Refactor code directly + Markdown before/after delta table in chat` (skips generating an HTML file)
+   - `Read-only Markdown audit` (ranked `path:line` checklist for the selected passes; no code edits or HTML file)
+
+Omit any question the user already answered explicitly in their prompt. Wait for the user's answers before editing source files.
+
+### Step 0b: Record the `Before` baseline
+
+Once scope, passes, and output format are confirmed:
+
+1. **Lock the primary user task** — State in one sentence what the user came to the target screen to accomplish.
+2. **Snapshot the `Before` visual** (when an interactive HTML comparison is requested) — Capture `before.png` at a fixed viewport via browser/simulator tooling, or save a self-contained HTML/CSS snapshot (`before_html`).
+3. **Measure baseline slop signals for each selected pass** — Count competing headlines/CTAs, UI emojis, distinct hues and decorative gradients, off-grid spacing values (outside `0, 8, 16, 24, 32, 48`), distinct font size/weight pairs, and floating drop shadows or low-contrast glass.
+
+Run only the passes selected in Step 0a, preserving their `1 → 6` order so structural deletions happen before icon, token, grid, type, and glass polish.
 
 ## 1. Visual hierarchy
 
@@ -93,16 +117,18 @@ Apply Liquid Glass exclusively to the floating chrome layer while keeping conten
 
 Pass check: Liquid Glass appears only on floating chrome with blur + refraction + specular highlight + concentric radii, zero drop shadows, solid primary CTA, opaque reduced-transparency fallback, and `>= 4.5:1` verified text contrast.
 
-## 7. Verify & render the interactive Before/After comparison
+## 7. Verify & present results in the chosen format
 
-1. **Capture the `After` state** — Take the matching `after.png` screenshot at the identical viewport size (or save `after_html`) and verify all 6 pass checks plus `>= 4.5:1` contrast and `>= 44px` touch targets.
-2. **Generate the interactive comparison HTML** using the bundled zero-dependency renderer (resolve `<skill-dir>` relative to this `SKILL.md` directory):
+1. **Verify selected passes** — Confirm every selected pass check holds, along with `>= 4.5:1` text contrast and `>= 44px` touch targets on modified surfaces.
+2. **Present results according to the user's Step 0a choice**:
+   - **Interactive Before/After HTML comparison** (direct refactor or read-only HTML prototype): capture `after.png` at the identical viewport (or `after_html`), set `selected_passes` when a subset of passes ran (plus optional `default_mode`: `"split"`, `"side"`, or `"flip"`), and render the standalone HTML file (resolving `<skill-dir>` relative to this `SKILL.md` directory):
 
-```bash
-python3 <skill-dir>/scripts/render_before_after_html.py --schema
-python3 <skill-dir>/scripts/render_before_after_html.py comparison.json --output unslop-before-after.html
-```
+     ```bash
+     python3 <skill-dir>/scripts/render_before_after_html.py --schema
+     python3 <skill-dir>/scripts/render_before_after_html.py comparison.json --output unslop-before-after.html
+     ```
 
-The standalone HTML comparison embeds screenshots (as offline base64 data URIs) or sandboxed live HTML previews (`before_html` / `after_html`) with an interactive **Split Curtain Slider**, **Side-by-Side** view, **Instant A/B Flip** (`Space` key), responsive viewport presets (`390px` / `768px` / `1280px`), 6-pass metric deltas, and `path:line` change notes.
+     Share the clickable link to `unslop-before-after.html` alongside a compact delta summary in chat.
+   - **Markdown delta table or read-only Markdown audit**: report a compact `Pass | Before | After | Key path:line changes` table in chat covering only the selected passes.
 
-Completion criterion: all 6 pass checks hold with zero leftover emojis, decorative gradients, off-grid spacing values, unmapped text sizes, floating drop shadows, or `< 4.5:1` contrast pairs, and the user receives both a concise 6-pass delta summary and the rendered interactive `before-after.html` comparison.
+Completion criterion: target scope, active passes, and output format were confirmed with the user (or taken from explicit prompt instructions), every selected pass check passes verification, and results are delivered in the requested format.

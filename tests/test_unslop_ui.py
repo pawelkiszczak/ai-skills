@@ -31,6 +31,10 @@ class TestUnslopUiSkill(unittest.TestCase):
             "description:",
             "license: Apache-2.0",
             "compatibility:",
+            "### Step 0a: Confirm target, passes, and output mode",
+            "**What to unslop**",
+            "**Which passes to take**",
+            "**How to apply & show the results**",
             "## 1. Visual hierarchy",
             "## 2. Icons, not emojis",
             "## 3. Color usage",
@@ -178,6 +182,41 @@ class TestUnslopUiSkill(unittest.TestCase):
             content = out_html.read_text(encoding="utf-8")
             self.assertIn("<!DOCTYPE html>", content)
             self.assertIn("Contractor Payout Screen", content)
+
+
+    def test_selected_passes_subset_and_default_mode(self) -> None:
+        html_out = renderer.render_html(
+            {
+                "title": "Subset Run",
+                "default_mode": "side",
+                "selected_passes": ["hierarchy", "spacing"],
+                "screens": [
+                    {
+                        "name": "Checkout",
+                        "before_html": "<p>Before</p>",
+                        "after_html": "<p>After</p>",
+                        "passes": {
+                            "hierarchy": {"before": "3 CTAs", "after": "1 CTA"},
+                            "spacing": {"before": "9 off-grid", "after": "0 off-grid"},
+                        },
+                    }
+                ],
+            }
+        )
+        self.assertIn('data-mode="side"', html_out)
+        self.assertIn('data-set-mode="side" aria-pressed="true"', html_out)
+        self.assertIn("2-pass refactor summary", html_out)
+        self.assertIn("1. Visual hierarchy", html_out)
+        self.assertIn("4. 8-point spacing", html_out)
+        self.assertNotIn("6. Liquid Glass", html_out)
+
+        with self.assertRaises(ValueError):
+            renderer.render_html(
+                {
+                    "selected_passes": ["unknown_pass"],
+                    "screens": [{"name": "Bad"}],
+                }
+            )
 
 
 if __name__ == "__main__":
